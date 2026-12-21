@@ -134,7 +134,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				if value != "none" {
 					for _, agent := range strings.Split(value, ",") {
 						switch agent {
-						case "agy", "claude", "codex", "opencode", "dsh":
+						case "agy", "claude", "codex", "opencode", "dsh", "kiro":
 						default:
 							return o, nil, errOptions
 						}
@@ -196,12 +196,12 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				return o, nil, errOptions
 			}
 			continue
-		case "--no-hub", "--no-claude", "--no-codex", "--no-opencode", "--no-dsh":
+		case "--no-hub", "--no-claude", "--no-codex", "--no-opencode", "--no-dsh", "--no-kiro":
 			if inline || o.Mode == Headless {
 				return o, nil, errOptions
 			}
 			continue
-		case "--bind", "--port", "--hub-port", "--dir", "--bin", "--claude-bin", "--codex-bin", "--opencode-bin", "--dsh-bin", "--tz", "--tz-offset":
+		case "--bind", "--port", "--hub-port", "--dir", "--bin", "--claude-bin", "--codex-bin", "--opencode-bin", "--dsh-bin", "--kiro-bin", "--tz", "--tz-offset":
 		default:
 			return o, nil, errOptions
 		}
@@ -226,7 +226,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				o.Server.Zone = v
 			case "--tz-offset":
 				o.Server.Offset = v
-			case "--bin", "--claude-bin", "--codex-bin", "--opencode-bin", "--dsh-bin":
+			case "--bin", "--claude-bin", "--codex-bin", "--opencode-bin", "--dsh-bin", "--kiro-bin":
 				agent := strings.TrimSuffix(strings.TrimPrefix(flag, "--"), "-bin")
 				if flag == "--bin" {
 					agent = "agy"

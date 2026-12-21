@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Which agents the app runs. Antigravity is on and Claude Code off until the user picks on first launch; at least
- * one always stays on. The bridge is started with the matching flags (see [bridgeFlags]).
+ * Which agents the app runs. Antigravity and Kiro are on (Kiro: this fork is the Kiro build) and the rest off until
+ * the user picks on first launch; at least one always stays on. The bridge is started with the matching flags (see
+ * [bridgeFlags]).
  */
 class AgentPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -42,7 +43,7 @@ class AgentPreferences(context: Context) {
 
         private fun key(agent: AgentKind) = "enabled_" + agent.name.lowercase()
 
-        private fun default(agent: AgentKind) = agent == AgentKind.AGY
+        private fun default(agent: AgentKind) = agent == AgentKind.AGY || agent == AgentKind.KIRO
 
         private fun read(prefs: android.content.SharedPreferences): Set<AgentKind> =
             AgentKind.entries.filter { prefs.getBoolean(key(it), default(it)) }.toSet().ifEmpty { setOf(AgentKind.AGY) }
@@ -66,6 +67,7 @@ class AgentPreferences(context: Context) {
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")
                 if (AgentKind.DSH !in enabled) append(" --no-dsh")
+                if (AgentKind.KIRO !in enabled) append(" --no-kiro")
             }
         }
     }

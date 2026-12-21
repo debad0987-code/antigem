@@ -9,6 +9,7 @@ import ai.antigem.ui.claude.ClaudeSettingsPage as Claude
 import ai.antigem.ui.codex.CodexSettingsPage as Codex
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.dsh.DshSettingsPage as Dsh
+import ai.antigem.ui.kiro.KiroSettingsPage as Kiro
 import ai.antigem.ui.opencode.OpenCodeSettingsPage as OpenCode
 import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.SettingsSection.*
@@ -43,6 +44,7 @@ internal fun AgentDirectory(
             is SettingsRoute.Claude -> route.page.name
             is SettingsRoute.Codex -> route.page.name
             is SettingsRoute.Dsh -> route.page.name
+            is SettingsRoute.Kiro -> route.page.name
             is SettingsRoute.OpenCode -> route.page.name
             else -> route.section.name
         }
@@ -95,6 +97,12 @@ internal fun AgentDirectory(
             page(Icons.Outlined.Language, Dsh.BROWSER)
             AgentKind.DSH
         }
+        KIRO -> {
+            fun page(icon: ImageVector, p: Kiro) = link(icon, SettingsRoute.Kiro(p), p.title)
+            page(Icons.Outlined.Dns, Kiro.SERVER)
+            page(Icons.Outlined.AccountCircle, Kiro.ACCOUNT)
+            AgentKind.KIRO
+        }
         LOCAL -> {
             child(Icons.Outlined.Memory, LOCAL_RUNTIME)
             child(Icons.Outlined.Download, LOCAL_MODELS)
@@ -146,7 +154,7 @@ internal fun AgentDirectory(
                         Text(L.settings.shell.agentPage(section.title, place), style = MaterialTheme.typography.titleMedium)
                         Text(status?.label ?: localState?.label ?: L.common.loading,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val detail = if (status?.isSignedOut == true && agent in listOf(AgentKind.CODEX, AgentKind.CLAUDE))
+                        val detail = if (status?.isSignedOut == true && agent in listOf(AgentKind.CODEX, AgentKind.CLAUDE, AgentKind.KIRO))
                             L.settings.agents.signInOrApi else status?.detail
                         detail?.takeIf { it.isNotBlank() }?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall)

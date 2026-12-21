@@ -53,7 +53,7 @@ import java.util.concurrent.TimeUnit
 object Troubleshoot {
     enum class Level { OK, INFO, WARN, BAD }
     enum class Action { RESTART_SERVER, STOP_AGY_PROCESSES, OPEN_SERVERS, OPEN_AGY_CLI, OPEN_AGENTS }
-    enum class Kind { SETUP, NETWORK, BRIDGE, AGY, CLAUDE, OPENCODE, CODEX, DSH, INTERNET, PROCESSES }
+    enum class Kind { SETUP, NETWORK, BRIDGE, AGY, CLAUDE, OPENCODE, CODEX, DSH, KIRO, INTERNET, PROCESSES }
 
     data class Finding(
         val level: Level,
@@ -292,6 +292,7 @@ object Troubleshoot {
         AgentKind.CODEX -> L.common.codex
         AgentKind.LOCAL -> "On-device"
         AgentKind.DSH -> L.common.deepseekHarness
+        AgentKind.KIRO -> L.common.kiro
     }
 
     // ---- network --------------------------------------------------------------------------------------------------
@@ -655,7 +656,7 @@ object Troubleshoot {
         val client = AgyBridgeService.instance.client.newBuilder()
             .readTimeout(30, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
         val kinds = listOf(AgentKind.AGY to "/api/agy/cli", AgentKind.CLAUDE to "/api/claude/status",
-            AgentKind.OPENCODE to "/api/opencode/status", AgentKind.CODEX to "/api/codex/status", AgentKind.DSH to "/api/dsh/status")
+            AgentKind.OPENCODE to "/api/opencode/status", AgentKind.CODEX to "/api/codex/status", AgentKind.DSH to "/api/dsh/status", AgentKind.KIRO to "/api/kiro/status")
         kinds.filter { it.first in f.agentsOn }.map { (kind, path) ->
             async {
                 val on = kind in f.agentsOn
@@ -680,6 +681,10 @@ object Troubleshoot {
                     json.optBoolean("running") -> T.yes + (json.optLong("uptime_seconds").takeIf { it > 0 }?.let { " (${duration(it)})" } ?: "")
                     else -> T.no
                 })
+                if (kind == AgentKind.KIRO) {
+                    val loggedIn = json.optBoolean("logged_in", false)
+                    rows += Row(T.signedIn, if (loggedIn) T.yes else T.no, if (loggedIn) Level.OK else Level.WARN)
+                }
                 json.optJSONObject("auth")?.let { auth ->
                     val loggedIn = auth.optBoolean("loggedIn", auth.optBoolean("logged_in", false))
                     rows += Row(T.signedIn, if (loggedIn) T.yes else T.no, if (loggedIn) Level.OK else Level.WARN)
@@ -693,6 +698,7 @@ object Troubleshoot {
                 AgentKind.OPENCODE -> Kind.OPENCODE
                 AgentKind.CODEX -> Kind.CODEX
                 AgentKind.DSH -> Kind.DSH
+                AgentKind.KIRO -> Kind.KIRO
                 // (not a server agent: never in the list above)
                 AgentKind.LOCAL -> Kind.AGY
             }
@@ -876,7 +882,7 @@ object Troubleshoot {
         rep?.optJSONArray("net")?.objects()?.filter { !it.optBoolean("ok") }?.forEach { n ->
             out += Finding(Level.WARN, T.fNetTitle(n.str("name")), n.str("error"), T.fNetFix)
         }
-        for (kind in listOf(AgentKind.CLAUDE, AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.DSH, AgentKind.AGY)) {
+        for (kind in listOf(AgentKind.CLAUDE, AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.DSH, AgentKind.KIRO, AgentKind.AGY)) {
             if (kind !in f.agentsOn) continue
             val json = f.agents[kind] ?: continue
             val installed = json.optBoolean("installed", json.has("version"))

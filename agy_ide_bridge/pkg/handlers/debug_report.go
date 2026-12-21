@@ -322,7 +322,7 @@ func debugUptime() float64 {
 	return 0
 }
 
-var debugProcWords = []string{"agy", "antigravity", "claude", "opencode", "codex", "dsh", "node", "bun", "language_server", "bridge"}
+var debugProcWords = []string{"agy", "antigravity", "claude", "opencode", "codex", "dsh", "kiro", "node", "bun", "language_server", "bridge"}
 
 // debugSameUser: the process runs as [uid] (its /proc/<pid>/status "Uid:" line, real uid first).
 func debugSameUser(pid string, uid int) bool {
@@ -797,6 +797,7 @@ var debugNetTargets = []debugNetTarget{
 	{"Claude (Anthropic)", "https://api.anthropic.com/", "claude"},
 	{"Codex (OpenAI)", "https://api.openai.com/", "codex"},
 	{"OpenCode (models.dev)", "https://models.dev/", "opencode"},
+	{"Kiro (kiro.dev)", "https://prod.download.cli.kiro.dev/stable/latest/manifest.json", "kiro"},
 	{"GitHub", "https://api.github.com/", ""},
 }
 

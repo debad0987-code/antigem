@@ -143,7 +143,7 @@ private fun AgentModel(statuses: List<AgentStatusEntry>, open: (SettingsSection)
     val agent = AgentKind.entries.firstOrNull { it.name == name && it != AgentKind.LOCAL }
     val options = listOf(AgentKind.CLAUDE to L.common.claudeCode, AgentKind.AGY to L.common.antigravity,
         AgentKind.OPENCODE to L.drawer.chatHistoryDrawer.opencode, AgentKind.CODEX to L.common.codex,
-        AgentKind.DSH to L.common.deepseekHarness)
+        AgentKind.DSH to L.common.deepseekHarness, AgentKind.KIRO to L.common.kiro)
     SettingsCardRow {
         SearchableSetting(SettingsSection.JARVIS_AGENT, L.settings.assistants.agent, jarvis = "jarvis_agent") {
             SettingsChoice(L.settings.assistants.agent, name, options.map { it.first.name to it.second }, L.jarvis.settings.notSet) {
@@ -171,6 +171,7 @@ private fun AgentModel(statuses: List<AgentStatusEntry>, open: (SettingsSection)
             AgentKind.OPENCODE -> vm.openCodeBackend.availableModels
             AgentKind.CODEX -> vm.codexBackend.availableModels
             AgentKind.DSH -> vm.dshBackend.availableModels
+            AgentKind.KIRO -> vm.kiroBackend.availableModels
             else -> vm.agyBackend.enabledModels
         }).collectAsState()
         val model by P.modelId.state.collectAsState()

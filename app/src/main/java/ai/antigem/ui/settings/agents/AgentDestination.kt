@@ -8,6 +8,7 @@ import ai.antigem.ui.claude.ClaudeSettingsDeps
 import ai.antigem.ui.claude.ClaudeSettingsScreen
 import ai.antigem.ui.codex.CodexSettingsScreen
 import ai.antigem.ui.dsh.DshSettingsScreen
+import ai.antigem.ui.kiro.KiroSettingsScreen
 import ai.antigem.ui.opencode.OpenCodeSettingsScreen
 import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.SettingsSection.*
@@ -34,7 +35,7 @@ internal fun AgentDestination(
             MEMORY_LIST -> ManageMemories()
             AGENT_HISTORY -> AgentHistoryScreen()
             EGM, EGM_SETUP, EGM_REPORTS, EGM_REVIEW, EGM_INSTRUCTIONS -> EgmScreen(section, nav::open)
-            ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL -> AgentDirectory(section, statuses, if (section == LOCAL) vm.localBackend.state.homeValue() else null, nav::open)
+            ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, KIRO, LOCAL -> AgentDirectory(section, statuses, if (section == LOCAL) vm.localBackend.state.homeValue() else null, nav::open)
             LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS ->
                 ai.antigem.ui.local.LocalAgentSettingsScreen(section, nav::open) { vm.localBackend.refreshModels() }
             AGY_CLI -> AgentColumn {
@@ -86,6 +87,7 @@ internal fun AgentDestination(
             OPENCODE_PAGE -> OpenCodeSettingsScreen(vm.openCodeBackend, (route as SettingsRoute.OpenCode).page, rea, groups)
             CODEX_PAGE -> CodexSettingsScreen(vm.codexBackend, (route as SettingsRoute.Codex).page, rea, groups)
             DSH_PAGE -> DshSettingsScreen(vm.dshBackend, (route as SettingsRoute.Dsh).page, rea, groups)
+            KIRO_PAGE -> KiroSettingsScreen(vm.kiroBackend, (route as SettingsRoute.Kiro).page)
             else -> error("Unexpected agent section $section")
         }
     }

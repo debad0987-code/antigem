@@ -25,7 +25,8 @@ internal fun SetupAgents(access: SettingsAvailability, open: (SettingsRoute) -> 
         Triple(CLAUDE, AgentKind.CLAUDE, CLAUDE_PAGE),
         Triple(OPENCODE, AgentKind.OPENCODE, OPENCODE_PAGE),
         Triple(CODEX, AgentKind.CODEX, CODEX_PAGE),
-        Triple(DSH, AgentKind.DSH, DSH_PAGE)
+        Triple(DSH, AgentKind.DSH, DSH_PAGE),
+        Triple(KIRO, AgentKind.KIRO, KIRO_PAGE)
     ).mapNotNull { (section, agent, target) ->
         if (!access.allows(target)) return@mapNotNull null
         val route = SettingsRoute.fromSearch(target, "MCP") ?: return@mapNotNull null

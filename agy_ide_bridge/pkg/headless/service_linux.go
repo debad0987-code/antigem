@@ -21,6 +21,7 @@ import (
 	"gemini-server/pkg/devicelink"
 	"gemini-server/pkg/dsh"
 	"gemini-server/pkg/hub"
+	"gemini-server/pkg/kiro"
 	"gemini-server/pkg/opencode"
 	"gemini-server/pkg/security"
 )
@@ -109,11 +110,15 @@ func (s *service) routes(cfg *config.Config, token string) http.Handler {
 	})
 	agents := map[devicelink.Agent]func() bool{}
 	for name := range s.opts.Agents {
+		binName := name
+		if name == "kiro" {
+			binName = "kiro-cli"
+		}
 		bin := s.opts.Server.Binaries[name]
 		if bin == "" {
-			bin, _ = exec.LookPath(name)
+			bin, _ = exec.LookPath(binName)
 			if bin == "" {
-				bin = filepath.Join(cfg.HomeDir, ".local", "bin", name)
+				bin = filepath.Join(cfg.HomeDir, ".local", "bin", binName)
 			}
 		}
 		if !executable(bin) {
@@ -142,6 +147,9 @@ func (s *service) routes(cfg *config.Config, token string) http.Handler {
 		case "dsh":
 			id = devicelink.DeepSeek
 			m = dsh.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
+		case "kiro":
+			id = devicelink.Kiro
+			m = kiro.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
 		default:
 			continue
 		}

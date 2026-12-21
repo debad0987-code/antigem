@@ -27,6 +27,7 @@ const (
 	OpenCode = "opencode"
 	Codex    = "codex"
 	DSH      = "dsh"
+	Kiro     = "kiro"
 )
 
 // Chat states.

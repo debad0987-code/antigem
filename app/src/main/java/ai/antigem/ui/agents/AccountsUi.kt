@@ -105,7 +105,11 @@ fun AccountsDialog(
     dsh: AgentStatusEntry? = null,
     /** Version, default provider. */
     dshFacts: List<String> = emptyList(),
-    onDshSettings: () -> Unit = {}
+    onDshSettings: () -> Unit = {},
+    kiro: AgentStatusEntry? = null,
+    /** CLI version, binary. */
+    kiroFacts: List<String> = emptyList(),
+    onKiroSettings: () -> Unit = {}
 ) {
     // the agent whose Sign out was tapped: asks first
     var confirmSignOut by remember { mutableStateOf<AgentKind?>(null) }
@@ -167,7 +171,8 @@ fun AccountsDialog(
                 canSignOut = entry.isReady && codexAccount != null
             )
         },
-        dsh?.let { Profile(it, dshFacts, onDshSettings) }
+        dsh?.let { Profile(it, dshFacts, onDshSettings) },
+        kiro?.let { Profile(it, kiroFacts, onKiroSettings) }
     ).sortedByDescending { it.entry.agent == currentAgent }
     val first = profiles.firstOrNull()?.entry?.agent
     if (first == null) {

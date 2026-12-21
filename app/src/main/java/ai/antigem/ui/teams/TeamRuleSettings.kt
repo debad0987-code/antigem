@@ -61,7 +61,7 @@ private fun summary(card: FreshCard): String {
 internal fun FreshChatsPage(vm: ChatViewModel, nav: SettingsNavigation) {
     val company by TeamCore.company.collectAsState()
     val enabled by vm.enabledAgents.collectAsState()
-    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
+    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it != AgentKind.KIRO && it in enabled }
     val keys = agents.map { it.name } + company.fresh.keys.filter { ':' in it }.sorted()
     SettingsForm {
         part("overview", "overview", "teams.settings.freshChats") {
@@ -112,7 +112,7 @@ internal fun ModelRule(vm: ChatViewModel, visit: SettingsVisit, nav: SettingsNav
     val draft = nav.teamRules[visit.editor]
     // Search, Jarvis and restored routes must never silently edit an arbitrary model.
     if (draft == null) {
-        val keys = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }.map { it.name } +
+        val keys = AgentKind.entries.filter { it != AgentKind.LOCAL && it != AgentKind.KIRO && it in enabled }.map { it.name } +
             company.fresh.keys.filter { ':' in it }.sorted()
         val label = L.settings.assistants.selectRule
         val search = LocalSettingsSearchNav.current

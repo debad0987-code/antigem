@@ -134,6 +134,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
     /** One DeepSeek Harness page (which one: the agent page enum). */
     DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
+    KIRO({ L.common.kiro }, { L.settings.dialog.installKiroCliAndSignIn }),
+    /** One Kiro page (which one: the agent page enum). */
+    KIRO_PAGE({ L.common.kiro }, { L.settings.dialog.installKiroCliAndSignIn }),
     AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
     GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
     MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),
@@ -257,7 +260,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY -> HOME_SCREEN
         STEM_BUNDLE, STEM_INSTRUCTIONS -> STEM_RENDERING
         MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
-        ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
+        ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, KIRO, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB, GITLAB -> CONNECTIONS
         ADB_CONNECT, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, REA, ANDROID_DEV -> DEVICE_TOOLS
         WEBVIEW_EXTENSIONS, SLASH_COMMANDS, AGENT_TOOLS -> EXTENSIONS
@@ -276,6 +279,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
         DSH_PAGE -> DSH
+        KIRO_PAGE -> KIRO
         TERMUX_API -> TERMUX_SUPPORT
         X11_DESKTOP -> if (chroot) TERMINAL_LINUX else TERMUX_SUPPORT
         REA_GROUPS -> REA

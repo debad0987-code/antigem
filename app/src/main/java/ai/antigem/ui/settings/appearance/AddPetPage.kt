@@ -177,7 +177,7 @@ private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
     val vm = remember(context) { ai.antigem.ui.chat.ChatViewModelHolder.get(context.applicationContext as android.app.Application) }
     val enabled by vm.enabledAgents.collectAsState()
     val agents = remember(enabled) {
-        listOf(ai.antigem.domain.model.AgentKind.CLAUDE, ai.antigem.domain.model.AgentKind.CODEX, ai.antigem.domain.model.AgentKind.OPENCODE, ai.antigem.domain.model.AgentKind.DSH, ai.antigem.domain.model.AgentKind.AGY)
+        listOf(ai.antigem.domain.model.AgentKind.CLAUDE, ai.antigem.domain.model.AgentKind.CODEX, ai.antigem.domain.model.AgentKind.OPENCODE, ai.antigem.domain.model.AgentKind.DSH, ai.antigem.domain.model.AgentKind.KIRO, ai.antigem.domain.model.AgentKind.AGY)
             .filter { it in enabled }
     }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }

@@ -19,6 +19,7 @@ internal fun SettingsRoute.saveRoute() = Bundle().apply {
         is SettingsRoute.Codex -> route.page.name
         is SettingsRoute.OpenCode -> route.page.name
         is SettingsRoute.Dsh -> route.page.name
+        is SettingsRoute.Kiro -> route.page.name
         is SettingsRoute.LanguageTexts -> route.id
         is SettingsRoute.Pet -> route.id
         is SettingsRoute.ReaGroup -> route.id

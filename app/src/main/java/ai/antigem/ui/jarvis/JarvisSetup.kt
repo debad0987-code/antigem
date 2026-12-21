@@ -204,6 +204,7 @@ private fun ToolConnection(
                 found = server != null
                 status = server?.error ?: server?.status
             }.onFailure { error = it.message ?: L.settings.dialog.pageUnavailable }
+            AgentKind.KIRO -> Unit
             AgentKind.LOCAL -> Unit
         }
         busy = false
@@ -282,6 +283,7 @@ private fun ToolConnection(
                                 busy = false
                             }
                         }
+                        AgentKind.KIRO -> Toast.makeText(context, L.jarvis.settings.addKiroMcpWithCli, Toast.LENGTH_LONG).show()
                         AgentKind.LOCAL -> Unit
                     }
                 }

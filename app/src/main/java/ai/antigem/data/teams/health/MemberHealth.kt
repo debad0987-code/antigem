@@ -32,6 +32,7 @@ object MemberHealth {
         val agent = m.agentKind
         val name = agentName(agent)
         if (agent == AgentKind.LOCAL) return Status(false, "On-device chats can't be team members", Fix.NONE)
+        if (agent == AgentKind.KIRO) return Status(false, "Kiro chats can't be team members yet", Fix.NONE)
         if (agent !in vm.enabledAgents.value) return Status(false, "$name is turned off", Fix.TURN_ON_AGENT)
         if (!dm) ai.antigem.data.teams.TeamCore.blockedReason(m.id)?.let { why -> return Status(false, why, Fix.PICK_MODEL) }
         when (agent) {
@@ -45,6 +46,7 @@ object MemberHealth {
             AgentKind.OPENCODE -> vm.openCodeBackend.state.value.let { if (it.isBlocking) return Status(false, "OpenCode: ${it.label}", fixOf(it.label)) }
             AgentKind.DSH -> vm.dshBackend.state.value.let { if (it.isBlocking) return Status(false, "DeepSeek Harness: ${it.label}", fixOf(it.label)) }
             AgentKind.AGY -> if (!vm.systemConnectionState.value.isHubOnline) return Status(false, "Antigravity is not reachable", Fix.OPEN_TROUBLESHOOT)
+            AgentKind.KIRO -> {}
             AgentKind.LOCAL -> {}
         }
         // The normal DM picker can also select provider models outside the curated member list.
@@ -75,6 +77,7 @@ object MemberHealth {
         AgentKind.CODEX -> vm.codexBackend.availableModels.value
         AgentKind.DSH -> vm.dshBackend.availableModels.value
         AgentKind.AGY -> vm.agyBackend.enabledModels.value
+        AgentKind.KIRO -> vm.kiroBackend.availableModels.value
         AgentKind.LOCAL -> emptyList()
     }
 
@@ -108,6 +111,7 @@ object MemberHealth {
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.AGY -> "Antigravity"
         AgentKind.DSH -> "DeepSeek Harness"
+        AgentKind.KIRO -> "Kiro"
         AgentKind.LOCAL -> "On-device"
     }
 

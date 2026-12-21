@@ -112,6 +112,11 @@ internal class WindowNavigation(
         else settings(SettingsLaunch(ai.antigem.ui.settings.navigation.SettingsRoute.Dsh(page)))
     }
 
+    fun kiro(page: ai.antigem.ui.kiro.KiroSettingsPage?) {
+        if (page == null) settings(SettingsSection.KIRO)
+        else settings(SettingsLaunch(ai.antigem.ui.settings.navigation.SettingsRoute.Kiro(page)))
+    }
+
     fun settings(section: SettingsSection) = settings(SettingsLaunch(section))
 
     fun settings(launch: SettingsLaunch, fromDrawer: Boolean = false) {

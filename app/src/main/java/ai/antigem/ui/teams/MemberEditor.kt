@@ -81,7 +81,7 @@ fun MemberEditor(vm: ChatViewModel, memberId: String?, onDone: (createdId: Strin
         return
     }
     val enabled by vm.enabledAgents.collectAsState()
-    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
+    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it != AgentKind.KIRO && it in enabled }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
     var role by remember { mutableStateOf(old?.role.orEmpty()) }
     var about by remember { mutableStateOf(old?.about.orEmpty()) }

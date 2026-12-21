@@ -28,9 +28,10 @@ const (
 	Codex
 	OpenCode
 	DeepSeek
+	Kiro
 )
 
-var agentNames = [...]string{"", "antigravity", "claude", "codex", "opencode", "dsh"}
+var agentNames = [...]string{"", "antigravity", "claude", "codex", "opencode", "dsh", "kiro"}
 
 type method byte
 

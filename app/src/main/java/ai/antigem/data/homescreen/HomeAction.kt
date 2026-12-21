@@ -23,6 +23,7 @@ enum class HomeAction(
     NEW_OPENCODE("new_opencode", { L.homescreen.homeAction.opencodeChat }, { L.homescreen.homeAction.aNewOpencodeChat }, 0xFF10B981, R.drawable.ic_home_add_chat, AgentKind.OPENCODE),
     NEW_CODEX("new_codex", { L.homescreen.homeAction.codexChat }, { L.homescreen.homeAction.aNewCodexChat }, 0xFF8B5CF6, R.drawable.ic_home_add_chat, AgentKind.CODEX),
     NEW_DSH("new_dsh", { L.homescreen.homeAction.dshChat }, { L.homescreen.homeAction.aNewDshChat }, 0xFF4D6BFE, R.drawable.ic_home_add_chat, AgentKind.DSH),
+    NEW_KIRO("new_kiro", { L.homescreen.homeAction.kiroChat }, { L.homescreen.homeAction.aNewKiroChat }, 0xFF7B61FF, R.drawable.ic_home_add_chat, AgentKind.KIRO),
     TERMINAL("terminal", { L.homescreen.homeAction.terminal }, { L.homescreen.homeAction.theTerminalPage }, 0xFF334155, R.drawable.ic_home_terminal),
     TERMINAL_WINDOW("terminal_window", { "AntiTerm" }, { L.homescreen.homeAction.theTerminalInAWindowOf }, 0xFF1E293B, R.drawable.ic_home_window),
     BROWSER("browser", { L.homescreen.homeAction.browser }, { L.homescreen.homeAction.antigemsWebBrowser }, 0xFF0EA5E9, R.drawable.ic_home_browser),
@@ -40,7 +41,7 @@ enum class HomeAction(
 
     val target: HomeLinks.Target get() = when (this) {
         NEW_CHAT -> HomeLinks.Target.NewChat(null)
-        NEW_AGY, NEW_CLAUDE, NEW_OPENCODE, NEW_CODEX, NEW_DSH -> HomeLinks.Target.NewChat(agent)
+        NEW_AGY, NEW_CLAUDE, NEW_OPENCODE, NEW_CODEX, NEW_DSH, NEW_KIRO -> HomeLinks.Target.NewChat(agent)
         TERMINAL -> HomeLinks.Target.OpenPage(HomeLinks.Page.TERMINAL)
         TERMINAL_WINDOW -> HomeLinks.Target.TerminalWindow
         BROWSER -> HomeLinks.Target.OpenPage(HomeLinks.Page.BROWSER)

@@ -29,6 +29,7 @@ object HomeIcons {
         AgentKind.CODEX -> 0xFF8B5CF6.toInt()
         AgentKind.LOCAL -> 0xFF0EA5E9.toInt()
         AgentKind.DSH -> 0xFF4D6BFE.toInt()
+        AgentKind.KIRO -> 0xFF7B61FF.toInt()
     }
 
     fun agentLabel(agent: AgentKind): String = when (agent) {
@@ -38,6 +39,7 @@ object HomeIcons {
         AgentKind.CODEX -> "Codex"
         AgentKind.LOCAL -> "On-device"
         AgentKind.DSH -> "DeepSeek Harness"
+        AgentKind.KIRO -> "Kiro"
     }
 
     /** One or two letters for a chat: the first letters of its first two words ("Fix login bug" → "FL"). */

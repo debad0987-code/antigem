@@ -30,7 +30,7 @@ internal fun SettingsDirectory(
     ) { open(SettingsRoute.of(id)) }
     val agents = listOf(
         ANTIGRAVITY to AgentKind.AGY, CLAUDE to AgentKind.CLAUDE, OPENCODE to AgentKind.OPENCODE,
-        CODEX to AgentKind.CODEX, DSH to AgentKind.DSH, LOCAL to AgentKind.LOCAL
+        CODEX to AgentKind.CODEX, DSH to AgentKind.DSH, KIRO to AgentKind.KIRO, LOCAL to AgentKind.LOCAL
     ).filter { access.allows(it.first) }
     fun agentLinks() = agents.map { (id, kind) ->
         SettingsRowItem({ AgentLogo(kind, it) }, id.title, id = id.name) { open(SettingsRoute.of(id)) }

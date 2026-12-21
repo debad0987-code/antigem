@@ -33,6 +33,9 @@ val LocalAccent = Color(0xFF0EA5E9)
 /** DeepSeek Harness's color across the app (DeepSeek's blue). */
 val DshAccent = Color(0xFF4D6BFE)
 
+/** Kiro's color across the app. */
+val KiroAccent = Color(0xFF7B61FF)
+
 fun AgentKind.label(): String = when (this) {
     AgentKind.AGY -> L.common.antigravity
     AgentKind.CLAUDE -> L.common.claudeCode
@@ -40,6 +43,7 @@ fun AgentKind.label(): String = when (this) {
     AgentKind.CODEX -> L.common.codex
     AgentKind.LOCAL -> L.common.onDevice
     AgentKind.DSH -> L.common.deepseekHarness
+    AgentKind.KIRO -> L.common.kiro
 }
 
 fun AgentKind.accent(): Color = when (this) {
@@ -49,6 +53,7 @@ fun AgentKind.accent(): Color = when (this) {
     AgentKind.CODEX -> CodexAccent
     AgentKind.LOCAL -> LocalAccent
     AgentKind.DSH -> DshAccent
+    AgentKind.KIRO -> KiroAccent
 }
 
 /** Platform slot supplying the raster/vector [Painter] for each [AgentKind] logo. */

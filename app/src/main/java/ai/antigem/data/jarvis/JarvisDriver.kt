@@ -24,6 +24,7 @@ object JarvisDriver {
     private val openCode = ConcurrentHashMap<String, OpenCodeChatBackend>()
     private val codex = ConcurrentHashMap<String, ai.antigem.data.agent.codex.CodexChatBackend>()
     private val dsh = ConcurrentHashMap<String, ai.antigem.data.agent.dsh.DshChatBackend>()
+    private val kiro = ConcurrentHashMap<String, ai.antigem.data.agent.kiro.KiroChatBackend>()
     private val hub by lazy { AgyHubClient() }
     private val vm get() = JarvisController.vm
 
@@ -40,6 +41,8 @@ object JarvisDriver {
             AgentKind.LOCAL -> vm.localBackend.isStreaming.value && onScreen(id)
             AgentKind.DSH -> dsh[id]?.isCurrentChatActivelyRunning?.value == true ||
                 vm.dshBackend.conversations.value.any { it.id == id && it.isRunning }
+            AgentKind.KIRO -> kiro[id]?.isCurrentChatActivelyRunning?.value == true ||
+                vm.kiroBackend.conversations.value.any { it.id == id && it.isRunning }
             AgentKind.CLAUDE -> claude[id]?.isCurrentChatActivelyRunning?.value == true ||
                 vm.claudeBackend.conversations.value.any { it.id == id && it.isRunning }
             AgentKind.OPENCODE -> openCode[id]?.isCurrentChatActivelyRunning?.value == true ||
@@ -59,6 +62,7 @@ object JarvisDriver {
         when (agentOf(id)) {
             AgentKind.LOCAL -> Unit
             AgentKind.DSH -> dsh.getOrPut(id) { newDsh().also { it.selectConversation(id) } }
+            AgentKind.KIRO -> kiro.getOrPut(id) { newKiro().also { it.selectConversation(id) } }
             AgentKind.CLAUDE -> claude.getOrPut(id) { newClaude().also { it.selectConversation(id) } }
             AgentKind.OPENCODE -> openCode.getOrPut(id) { newOpenCode().also { it.selectConversation(id) } }
             AgentKind.CODEX -> codex.getOrPut(id) { newCodex().also { it.selectConversation(id) } }
@@ -78,14 +82,18 @@ object JarvisDriver {
     /** The chat's own DeepSeek Harness backend. */
     fun dshOf(id: String): ai.antigem.data.agent.dsh.DshChatBackend? = dsh[id]
 
+    /** The chat's own Kiro backend. */
+    fun kiroOf(id: String): ai.antigem.data.agent.kiro.KiroChatBackend? = kiro[id]
+
     /** A live backend is kept on this chat. */
-    fun isAttached(id: String): Boolean = claude.containsKey(id) || openCode.containsKey(id) || codex.containsKey(id) || dsh.containsKey(id)
+    fun isAttached(id: String): Boolean = claude.containsKey(id) || openCode.containsKey(id) || codex.containsKey(id) || dsh.containsKey(id) || kiro.containsKey(id)
 
     fun release(id: String) {
         claude.remove(id)?.let { runCatching { it.detach() } }
         openCode.remove(id)?.let { runCatching { it.stop() } }
         codex.remove(id)?.let { runCatching { it.stop() } }
         dsh.remove(id)?.let { runCatching { it.stop() } }
+        kiro.remove(id)?.let { runCatching { it.stop() } }
     }
 
     private fun newClaude() = ClaudeChatBackend(JarvisController.app, JarvisController.scopeForDrivers, ChatSessionStore(), vm.claudePrefs, ClaudeBridgeClient())
@@ -105,6 +113,11 @@ object JarvisDriver {
         ai.antigem.data.agent.dsh.DshBridgeClient(), rememberChoices = false
     ).also { it.start() }
 
+    private fun newKiro() = ai.antigem.data.agent.kiro.KiroChatBackend(
+        JarvisController.app, JarvisController.scopeForDrivers, ChatSessionStore(), vm.kiroPrefs,
+        ai.antigem.data.agent.kiro.KiroBridgeClient(), rememberChoices = false
+    ).also { it.start() }
+
     /**
      * Sends [text] to the chat. On screen (and nothing attached in the input) it goes through the screen's backend so
      * the user sees it at once; otherwise through the chat's own backend.
@@ -117,6 +130,12 @@ object JarvisDriver {
             AgentKind.DSH -> if (screenFree) vm.dshBackend.sendMessage(text) else {
                 val fresh = !dsh.containsKey(id)
                 val b = dsh.getOrPut(id) { newDsh().also { it.selectConversation(id) } }
+                if (fresh) delay(900) else if (b.currentConversation.value?.id != id) { b.selectConversation(id); delay(900) }
+                b.sendMessage(text)
+            }
+            AgentKind.KIRO -> if (screenFree) vm.kiroBackend.sendMessage(text) else {
+                val fresh = !kiro.containsKey(id)
+                val b = kiro.getOrPut(id) { newKiro().also { it.selectConversation(id) } }
                 if (fresh) delay(900) else if (b.currentConversation.value?.id != id) { b.selectConversation(id); delay(900) }
                 b.sendMessage(text)
             }
@@ -151,6 +170,7 @@ object JarvisDriver {
         when (agentOf(id)) {
             AgentKind.LOCAL -> if (onScreen(id)) vm.localBackend.stopStreaming()
             AgentKind.DSH -> (dsh[id] ?: vm.dshBackend).interrupt(id)
+            AgentKind.KIRO -> (kiro[id] ?: vm.kiroBackend).interrupt(id)
             AgentKind.CLAUDE -> {
                 if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CLAUDE) vm.claudeBackend.stopStreaming()
                 claude[id]?.stopStreaming()
@@ -170,6 +190,7 @@ object JarvisDriver {
     fun liveMessages(id: String): List<ChatMessage>? = when (agentOf(id)) {
         AgentKind.LOCAL -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.LOCAL) vm.localBackend.messages.value else null
         AgentKind.DSH -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.DSH) vm.dshBackend.messages.value else dsh[id]?.messages?.value
+        AgentKind.KIRO -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.KIRO) vm.kiroBackend.messages.value else kiro[id]?.messages?.value
         AgentKind.CLAUDE -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CLAUDE) vm.claudeBackend.messages.value else claude[id]?.messages?.value
         AgentKind.OPENCODE -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.OPENCODE) vm.openCodeBackend.messages.value else openCode[id]?.messages?.value
         AgentKind.CODEX -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CODEX) vm.codexBackend.messages.value else codex[id]?.messages?.value
