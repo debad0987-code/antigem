@@ -184,7 +184,9 @@ fun KiroModelPicker(backend: KiroChatBackend, onDismiss: () -> Unit) {
         }
         val selectedRow = selectedModelRow(listOf(shown), headers = false) { it.id == selected }
         ModelResults(selectedRow, query, "", null) {
-            error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) }
+            if (error != null) item {
+                Text(error.orEmpty(), fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
+            }
             if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
             items(shown, key = { it.id }) { m ->
                 KiroModelRow(m, m.id == selected) {
