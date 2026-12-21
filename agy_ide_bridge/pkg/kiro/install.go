@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -187,22 +188,37 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	if free := freeBytes(m.InstallRoot()); free > 0 && free < installSpaceNeeded {
 		return fmt.Errorf("installing Kiro CLI needs about %.1f GB of free space; %.1f GB are free", float64(installSpaceNeeded)/(1<<30), float64(free)/(1<<30))
 	}
-	client := &http.Client{Timeout: 2 * time.Minute}
+	// No overall Client.Timeout: the 131 MB download easily outlasts a fixed deadline on a phone connection. The
+	// transport only bounds connection setup / response headers, and the install context bounds the whole job.
+	client := &http.Client{Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   20 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+	}}
 	j.logf("Reading the Kiro release manifest…")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, kiroManifestURL, nil)
+	mctx, mcancel := context.WithTimeout(ctx, 60*time.Second)
+	req, err := http.NewRequestWithContext(mctx, http.MethodGet, kiroManifestURL, nil)
 	if err != nil {
+		mcancel()
 		return err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		mcancel()
 		return fmt.Errorf("could not reach kiro.dev: %w", err)
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		mcancel()
 		return fmt.Errorf("kiro.dev answered %s for the release manifest", resp.Status)
 	}
 	var mf kiroManifest
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&mf); err != nil {
+	err = json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&mf)
+	resp.Body.Close()
+	mcancel()
+	if err != nil {
 		return fmt.Errorf("unreadable release manifest: %w", err)
 	}
 	pkg, err := latestGlibcZip(&mf)
@@ -227,56 +243,15 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 
 	zipPath := filepath.Join(stage, "kirocli.zip")
 	url := kiroDownloadBase + strings.TrimPrefix(pkg.Download, "/")
-	dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err := downloadKiroZip(ctx, client, url, zipPath, pkg.Size, j); err != nil {
+		return err
+	}
+	sum, err := sha256File(zipPath)
 	if err != nil {
 		return err
 	}
-	dlResp, err := client.Do(dlReq)
-	if err != nil {
-		return fmt.Errorf("download failed: %w", err)
-	}
-	defer dlResp.Body.Close()
-	if dlResp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download failed: kiro.dev answered %s", dlResp.Status)
-	}
-	f, err := os.OpenFile(zipPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	hash := sha256.New()
-	var written int64
-	buf := make([]byte, 256<<10)
-	var lastLog int64
-	for {
-		n, rerr := dlResp.Body.Read(buf)
-		if n > 0 {
-			if _, werr := f.Write(buf[:n]); werr != nil {
-				f.Close()
-				return werr
-			}
-			hash.Write(buf[:n])
-			written += int64(n)
-			if written > maxKiroZipBytes {
-				f.Close()
-				return errors.New("download is larger than expected")
-			}
-			if written-lastLog >= 32<<20 {
-				lastLog = written
-				j.logf("  %d / %d MB", written>>20, pkg.Size>>20)
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			f.Close()
-			return rerr
-		}
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), pkg.SHA256) {
+	if !strings.EqualFold(sum, pkg.SHA256) {
+		_ = os.Remove(zipPath)
 		return errors.New("the downloaded Kiro CLI package failed its checksum check")
 	}
 	j.logf("Unpacking kiro-cli…")
@@ -302,6 +277,130 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	}
 	j.logf("Done.")
 	return nil
+}
+
+// downloadKiroZip downloads url to path. When the connection drops, it retries with a Range request and continues
+// from the bytes already on disk, so a slow or flaky phone connection can still finish a 131 MB download within the
+// install job's overall deadline.
+func downloadKiroZip(ctx context.Context, client *http.Client, url, path string, size int64, j *installJob) error {
+	const attempts = 8
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if attempt > 1 {
+			j.logf("Connection interrupted, resuming download (%d/%d)…", attempt, attempts)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
+		}
+		var have int64
+		if st, err := os.Stat(path); err == nil {
+			have = st.Size()
+		}
+		if size > 0 && have > size {
+			_ = os.Remove(path)
+			have = 0
+		}
+		if size > 0 && have == size {
+			return nil
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		if have > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && size > 0 && have >= size {
+			resp.Body.Close()
+			return nil
+		}
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+			resp.Body.Close()
+			return fmt.Errorf("download failed: kiro.dev answered %s", resp.Status)
+		}
+		flags := os.O_CREATE | os.O_WRONLY
+		if resp.StatusCode == http.StatusPartialContent && have > 0 {
+			flags |= os.O_APPEND
+		} else {
+			flags |= os.O_TRUNC
+			have = 0
+		}
+		f, err := os.OpenFile(path, flags, 0o600)
+		if err != nil {
+			resp.Body.Close()
+			return err
+		}
+		written := have
+		lastLog := (written / (32 << 20)) * (32 << 20)
+		buf := make([]byte, 256<<10)
+		lastErr = nil
+		for {
+			n, rerr := resp.Body.Read(buf)
+			if n > 0 {
+				if _, werr := f.Write(buf[:n]); werr != nil {
+					f.Close()
+					resp.Body.Close()
+					return werr
+				}
+				written += int64(n)
+				if written > maxKiroZipBytes {
+					f.Close()
+					resp.Body.Close()
+					return errors.New("download is larger than expected")
+				}
+				if written-lastLog >= 32<<20 {
+					lastLog = written
+					if size > 0 {
+						j.logf("  %d / %d MB", written>>20, size>>20)
+					} else {
+						j.logf("  %d MB", written>>20)
+					}
+				}
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				lastErr = rerr
+				break
+			}
+		}
+		resp.Body.Close()
+		if cerr := f.Close(); cerr != nil {
+			return cerr
+		}
+		if size > 0 && written < size {
+			if lastErr == nil {
+				lastErr = fmt.Errorf("download stopped after %d of %d MB", written>>20, size>>20)
+			}
+			continue
+		}
+		return nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("download failed")
+	}
+	return fmt.Errorf("download failed after %d attempts: %w", attempts, lastErr)
+}
+
+func sha256File(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // extractKiroBinary copies kirocli/bin/kiro-cli out of the official zip to binDir/kiro-cli (via a temp file + rename).
@@ -420,7 +519,7 @@ func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action s
 	m.job = nj
 	m.jobMu.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
 		code := 0
 		if err := m.install(ctx, nj); err != nil {
