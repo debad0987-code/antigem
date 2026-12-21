@@ -258,6 +258,11 @@ func (m *Manager) command(ctx context.Context, bin string, args ...string) *exec
 		if strings.HasPrefix(e, "TMPDIR=") && len(e) > len("TMPDIR=") {
 			hasTmp = true
 		}
+		// The app's shell preloads Termux's bionic termux-exec (which links Android's libc.so): glibc's loader
+		// must not inherit LD_PRELOAD/LD_LIBRARY_PATH/LD_AUDIT, or kiro-cli fails to start (libc.so not found).
+		if strings.HasPrefix(e, "LD_PRELOAD=") || strings.HasPrefix(e, "LD_LIBRARY_PATH=") || strings.HasPrefix(e, "LD_AUDIT=") {
+			continue
+		}
 		env = append(env, e)
 	}
 	// kiro-cli keeps its credentials and chats under $HOME; the bridge's home is the app's home

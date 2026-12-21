@@ -114,6 +114,9 @@ else
     G="${PREFIX:-$(dirname "$HOME")/usr}/glibc/lib"
   fi
 fi
+# termux-exec is a bionic library (it needs Android's libc.so): it must not be preloaded into the glibc process.
+unset LD_PRELOAD
+unset LD_LIBRARY_PATH
 exec "$G/ld-linux-aarch64.so.1" --library-path "$ROOT/lib3:$G" "$ROOT/kirocli/bin/kiro-cli" "$@"
 `
 }
