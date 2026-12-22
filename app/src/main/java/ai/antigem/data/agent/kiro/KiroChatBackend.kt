@@ -411,8 +411,8 @@ class KiroChatBackend(
         }
     }
 
-    /** Starts the device-code login (Builder ID) on the bridge and follows it. */
-    fun startLogin() {
+    /** Starts a device-code login on the bridge and follows it: Builder ID (free), Google or GitHub (paid accounts). */
+    fun startLogin(provider: String = "builder") {
         if (loginPollJob?.isActive == true || loginStarting) return
         loginStarting = true
         backendScope.launch {
@@ -422,7 +422,7 @@ class KiroChatBackend(
                     pollLoginJob()
                     return@launch
                 }
-                client.startLogin()
+                client.startLogin(provider)
                     .onSuccess { job ->
                         _loginJob.value = job
                         if (job.running) pollLoginJob() else finishLoginJob(job)

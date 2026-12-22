@@ -2,6 +2,8 @@ package kiro
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -19,15 +21,17 @@ const (
 )
 
 var (
-	ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07`)
-	codeRe = regexp.MustCompile(`Code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})`)
-	urlRe  = regexp.MustCompile(`Open this URL:\s*(\S+)`)
+	ansiRe      = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07`)
+	codeRe      = regexp.MustCompile(`(?i)code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})`)
+	codeParamRe = regexp.MustCompile(`[?&]user_code=([A-Z0-9]{4}-[A-Z0-9]{4})`)
+	urlRe       = regexp.MustCompile(`(https?://[^\s]+)`)
 )
 
 // LoginJob is the device-code login the bridge runs for the app.
 type LoginJob struct {
 	mu       sync.Mutex
 	Running  bool
+	Provider string
 	Code     string
 	URL      string
 	Error    string
@@ -52,6 +56,7 @@ func (j *LoginJob) snapshot() map[string]interface{} {
 	defer j.mu.Unlock()
 	return map[string]interface{}{
 		"running":   j.Running,
+		"provider":  j.Provider,
 		"code":      j.Code,
 		"url":       j.URL,
 		"error":     j.Error,
@@ -141,12 +146,27 @@ func (m *Manager) handleAuth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// startLogin begins a Builder ID device-code login (if one is not already running) and returns its job.
-func (m *Manager) startLogin() (map[string]interface{}, error) {
+// loginProvider normalizes the account type: "google"/"github" use that social login, anything else is the free
+// Builder ID plan.
+func loginProvider(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "google":
+		return "google"
+	case "github":
+		return "github"
+	default:
+		return "builder"
+	}
+}
+
+// startLogin begins a device-code login (if one is not already running) and returns its job. The provider picks the
+// Kiro account: a social login (the one a paid subscription usually uses) or the free Builder ID.
+func (m *Manager) startLogin(provider string) (map[string]interface{}, error) {
 	bin, err := m.ResolveBinary()
 	if err != nil {
 		return nil, err
 	}
+	provider = loginProvider(provider)
 	m.loginMu.Lock()
 	defer m.loginMu.Unlock()
 	if m.loginJob != nil {
@@ -157,9 +177,9 @@ func (m *Manager) startLogin() (map[string]interface{}, error) {
 			return m.loginJob.snapshot(), nil
 		}
 	}
-	job := &LoginJob{Running: true, Started: time.Now()}
+	job := &LoginJob{Running: true, Provider: provider, Started: time.Now()}
 	m.loginJob = job
-	go m.runLogin(bin, job)
+	go m.runLogin(bin, provider, job)
 	return job.snapshot(), nil
 }
 
@@ -185,10 +205,14 @@ func readableLoginChunk(raw []byte) string {
 	return strings.Join(keep, "\n") + "\n"
 }
 
-func (m *Manager) runLogin(bin string, job *LoginJob) {
+func (m *Manager) runLogin(bin, provider string, job *LoginJob) {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	defer cancel()
-	cmd := m.command(ctx, bin, "login", "--use-device-flow", "--license", "free")
+	args := []string{"login", "--use-device-flow", "--license", "free"}
+	if provider == "google" || provider == "github" {
+		args = []string{"login", "--use-device-flow", "--social", provider}
+	}
+	cmd := m.command(ctx, bin, args...)
 	cmd.Dir = m.HomeDir
 	ptmx, err := pty.Start(cmd)
 	if err != nil {
@@ -203,6 +227,7 @@ func (m *Manager) runLogin(bin string, job *LoginJob) {
 	waitDone := make(chan error, 1)
 	go func() { waitDone <- cmd.Wait() }()
 	readDone := make(chan struct{})
+	menuSent := false
 	go func() {
 		defer close(readDone)
 		buf := make([]byte, 4096)
@@ -224,9 +249,23 @@ func (m *Manager) runLogin(bin string, job *LoginJob) {
 				if job.URL == "" {
 					if mm := urlRe.FindStringSubmatch(cleaned); mm != nil {
 						job.URL = strings.TrimRight(mm[1], ".,;)")
+						if job.Code == "" {
+							if cm := codeParamRe.FindStringSubmatch(job.URL); cm != nil {
+								job.Code = cm[1]
+							}
+						}
 					}
 				}
 				job.mu.Unlock()
+				// Google / GitHub logins first show an arrow-key menu (Builder ID is preselected): pick the provider.
+				if (provider == "google" || provider == "github") && !menuSent && strings.Contains(cleaned, "Select login method") {
+					menuSent = true
+					keys := "\x1b[B\r"
+					if provider == "github" {
+						keys = "\x1b[B\x1b[B\r"
+					}
+					_, _ = ptmx.Write([]byte(keys))
+				}
 				if text := readableLoginChunk(buf[:n]); text != "" {
 					job.logText(text)
 				}
@@ -284,7 +323,16 @@ func (m *Manager) runLogin(bin string, job *LoginJob) {
 }
 
 func (m *Manager) handleLoginStart(w http.ResponseWriter, r *http.Request) {
-	snap, err := m.startLogin()
+	provider := r.URL.Query().Get("provider")
+	if r.Body != nil {
+		var body struct {
+			Provider string `json:"provider"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err == nil && body.Provider != "" {
+			provider = body.Provider
+		}
+	}
+	snap, err := m.startLogin(provider)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
 		return

@@ -78,6 +78,7 @@ data class KiroAuth(
 @Serializable
 data class KiroLoginJob(
     val running: Boolean = false,
+    val provider: String = "",
     val code: String = "",
     val url: String = "",
     val error: String = "",
@@ -289,10 +290,11 @@ class KiroBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.i
         withContext(Dispatchers.Default) { KiroJson.decodeFromString<KiroAuth>(execute(get("/auth"))) }
     }
 
-    suspend fun startLogin(): Result<KiroLoginJob> = runCatching {
-        val r = KiroJson.decodeFromString<LoginResponse>(execute(post("/login")))
+    /** Starts a device-code login: "builder" (the free Builder ID plan), "google" or "github" (a paid account's login). */
+    suspend fun startLogin(provider: String = "builder"): Result<KiroLoginJob> = runCatching {
+        val r = KiroJson.decodeFromString<LoginResponse>(execute(post("/login", buildJsonObject { put("provider", provider) })))
         if (!r.success) error(r.error ?: "Could not start the login")
-        r.job ?: KiroLoginJob(running = true)
+        r.job ?: KiroLoginJob(running = true, provider = provider)
     }
 
     suspend fun loginJob(): Result<KiroLoginJob?> = runCatching {

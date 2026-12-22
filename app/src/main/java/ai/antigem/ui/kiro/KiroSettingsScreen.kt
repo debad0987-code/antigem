@@ -244,7 +244,7 @@ private fun KiroAccountPage(backend: KiroChatBackend) {
         val st = status
         ClaudeCard(Modifier.searchableSetting(
             SettingsSection.KIRO_PAGE, L.kiro.settings.account, hint = L.kiro.settings.signInWithBuilderIdOrLog,
-            keywords = "login logout sign in builder id device code account", page = "ACCOUNT"
+            keywords = "login logout sign in builder id google github social subscription device code account", page = "ACCOUNT"
         )) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AgentMark(ai.antigem.domain.model.AgentKind.KIRO, size = 40.dp)
@@ -268,26 +268,54 @@ private fun KiroAccountPage(backend: KiroChatBackend) {
                 }) { Icon(Icons.Outlined.Refresh, L.kiro.settings.refresh) }
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (st?.logged_in == true) {
+            val runningProvider = if (running) job?.provider.orEmpty() else ""
+            fun loginLabel(provider: String, normal: String) = if (runningProvider == provider) L.kiro.settings.waitingForSignIn else normal
+            if (st?.logged_in == true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { backend.logout() }, enabled = !running, shape = RoundedCornerShape(12.dp)) { Text(L.kiro.settings.signOut) }
-                } else {
+                    if (running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = KiroAccent)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { backend.startLogin() },
+                        onClick = { backend.startLogin("builder") },
                         enabled = !running && state != KiroState.CHECKING,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text(if (running) L.kiro.settings.waitingForSignIn else L.kiro.settings.signIn) }
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(loginLabel("builder", L.kiro.settings.signInWithBuilderId)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { backend.startLogin("google") },
+                            enabled = !running && state != KiroState.CHECKING,
+                            shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)
+                        ) { Text(loginLabel("google", L.kiro.settings.signInWithGoogle), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        OutlinedButton(
+                            onClick = { backend.startLogin("github") },
+                            enabled = !running && state != KiroState.CHECKING,
+                            shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)
+                        ) { Text(loginLabel("github", L.kiro.settings.signInWithGitHub), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (running) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = KiroAccent)
+                        Text(L.kiro.settings.waitingForSignIn, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    }
                 }
-                if (running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = KiroAccent)
             }
-            Muted(L.kiro.settings.usesYourKiroBuilderId, Modifier.padding(top = 8.dp))
+            Muted(L.kiro.settings.signInMethodsHint, Modifier.padding(top = 8.dp))
         }
 
         val j = job
         if (j != null && (j.running || j.code.isNotBlank() || j.error.isNotBlank())) {
             ClaudeCard {
-                Text(if (j.running) L.kiro.settings.signInWithBuilderId else L.kiro.settings.signIn, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    when (j.provider) {
+                        "google" -> L.kiro.settings.signInWithGoogle
+                        "github" -> L.kiro.settings.signInWithGitHub
+                        else -> L.kiro.settings.signInWithBuilderId
+                    },
+                    fontWeight = FontWeight.Bold, fontSize = 14.sp
+                )
                 if (j.running && j.code.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Text(L.kiro.settings.openTheLinkAndEnterTheCode, fontSize = 12.5.sp, lineHeight = 17.sp)
