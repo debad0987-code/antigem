@@ -33,10 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,7 +72,10 @@ import kotlinx.coroutines.launch
 /** The pages of Settings → Kiro (each opens from its row list). */
 enum class KiroSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
     SERVER({ L.kiro.settings.kiroCli }, { L.kiro.settings.installUpdateOrRestartKiro }),
-    ACCOUNT({ L.kiro.settings.account }, { L.kiro.settings.signInWithBuilderIdOrLog });
+    ACCOUNT({ L.kiro.settings.account }, { L.kiro.settings.signInWithBuilderIdOrLog }),
+    MCP({ L.kiro.settings.mcpServers }, { L.kiro.settings.mcpServersSubtitle }),
+    SKILLS({ L.kiro.settings.skillsPowers }, { L.kiro.settings.skillsPowersSubtitle }),
+    PERMISSIONS({ L.kiro.settings.commandsPermissions }, { L.kiro.settings.commandsPermissionsSubtitle });
     val title: String get() = titleText()
     val subtitle: String get() = subtitleText()
 }
@@ -79,7 +85,17 @@ enum class KiroSettingsPage(private val titleText: () -> String, private val sub
 fun KiroSettingsGroup(backend: KiroChatBackend, cardBg: Color, onOpen: (KiroSettingsPage) -> Unit) {
     val state by backend.state.collectAsState()
     val status by backend.status.collectAsState()
-    LaunchedEffect(Unit) { backend.refreshStatus() }
+    var mcpServers by remember { mutableStateOf<List<ai.antigem.data.agent.kiro.KiroMcpServer>?>(null) }
+    var skillCount by remember { mutableStateOf<Int?>(null) }
+    var powerCount by remember { mutableStateOf<Int?>(null) }
+    var customPermissions by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        backend.refreshStatus()
+        backend.client.mcpServers().onSuccess { mcpServers = it }
+        ai.antigem.data.skills.AgentSkillsClient.list(ai.antigem.domain.model.AgentKind.KIRO).onSuccess { skillCount = it.skills.size }
+        backend.client.powers().onSuccess { powerCount = it.size }
+        backend.client.permissions().onSuccess { customPermissions = it.exists && it.content.isNotBlank() }
+    }
     val st = status
     val serverValue = if (state == KiroState.READY) listOfNotNull(
         st?.version?.ifBlank { null }?.let { "kiro-cli $it" },
@@ -99,6 +115,17 @@ fun KiroSettingsGroup(backend: KiroChatBackend, cardBg: Color, onOpen: (KiroSett
         state == KiroState.CHECKING || st?.auth_checked == false -> null
         else -> ai.antigem.theme.AppColors.warning
     }
+    val mcpValue = when {
+        mcpServers == null -> null
+        mcpServers!!.isEmpty() -> L.kiro.settings.noMcpServers
+        else -> {
+            val on = mcpServers!!.count { !it.disabled }
+            if (on > 0) L.kiro.settings.mcpServersOn(on) else L.common.off
+        }
+    }
+    val skillsPowersValue = if (skillCount == null && powerCount == null) null
+        else L.kiro.settings.powersSkillCount(skillCount ?: 0, powerCount ?: 0)
+    val permissionsValue = customPermissions?.let { if (it) L.kiro.settings.custom else L.kiro.settings.defaultPolicy }
     SettingsRowList(
         cardBg = cardBg,
         groups = listOf(
@@ -110,6 +137,11 @@ fun KiroSettingsGroup(backend: KiroChatBackend, cardBg: Color, onOpen: (KiroSett
                 SettingsRowItem(
                     Icons.Outlined.AccountCircle, KiroAccent, KiroSettingsPage.ACCOUNT.title, accountValue, accountColor
                 ) { onOpen(KiroSettingsPage.ACCOUNT) }
+            ),
+            listOf(
+                SettingsRowItem(Icons.Outlined.Hub, KiroAccent, KiroSettingsPage.MCP.title, mcpValue) { onOpen(KiroSettingsPage.MCP) },
+                SettingsRowItem(Icons.Outlined.AutoAwesome, KiroAccent, KiroSettingsPage.SKILLS.title, skillsPowersValue) { onOpen(KiroSettingsPage.SKILLS) },
+                SettingsRowItem(Icons.Outlined.Security, KiroAccent, KiroSettingsPage.PERMISSIONS.title, permissionsValue) { onOpen(KiroSettingsPage.PERMISSIONS) }
             )
         )
     )
@@ -124,6 +156,9 @@ fun KiroSettingsScreen(
     when (page) {
         KiroSettingsPage.SERVER -> KiroServerPage(backend)
         KiroSettingsPage.ACCOUNT -> KiroAccountPage(backend)
+        KiroSettingsPage.MCP -> KiroMcpPage(backend)
+        KiroSettingsPage.SKILLS -> KiroSkillsPowersPage(backend)
+        KiroSettingsPage.PERMISSIONS -> KiroPermissionsPage(backend)
     }
 }
 

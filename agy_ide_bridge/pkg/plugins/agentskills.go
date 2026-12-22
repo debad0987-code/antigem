@@ -119,6 +119,8 @@ func (a *AgentSkills) skillsDir(agent string) (string, error) {
 			return filepath.Join(d, "skills"), nil
 		}
 		return filepath.Join(a.home, ".dsh", "skills"), nil
+	case "kiro":
+		return filepath.Join(a.home, ".kiro", "skills"), nil
 	}
 	return "", fmt.Errorf("Unknown agent %q", agent)
 }
@@ -407,7 +409,7 @@ func (a *AgentSkills) withState(ctx context.Context, agent string, skills []agen
 				}
 			}
 		}
-	case "agy", "dsh":
+	case "agy", "dsh", "kiro":
 		for _, s := range a.list(agent, a.offDir(agent)) {
 			s.Enabled = false
 			skills = append(skills, s)
@@ -462,7 +464,7 @@ func (a *AgentSkills) setEnabled(ctx context.Context, agent, id string, enabled 
 			return fmt.Errorf("%s is not installed", id)
 		}
 		return a.Toggles.OpenCodeSet(ctx, id, enabled)
-	case "agy", "dsh":
+	case "agy", "dsh", "kiro":
 		return a.moveSkillAside(agent, id, enabled)
 	}
 	return fmt.Errorf("Unknown agent %q", agent)
@@ -622,7 +624,7 @@ func (a *AgentSkills) offDir(agent string) string {
 }
 
 // movesSkillsAside: the agent has no skill switch of its own (a turned-off skill is moved out of its folder).
-func movesSkillsAside(agent string) bool { return agent == "agy" || agent == "dsh" }
+func movesSkillsAside(agent string) bool { return agent == "agy" || agent == "dsh" || agent == "kiro" }
 
 func (a *AgentSkills) skillOff(agent, id string) bool {
 	_, err := os.Lstat(filepath.Join(a.offDir(agent), id))

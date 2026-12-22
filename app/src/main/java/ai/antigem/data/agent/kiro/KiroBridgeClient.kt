@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
@@ -110,6 +111,53 @@ data class KiroSession(
     val model: String = "",
     val mode: String = "",
     val running: Boolean = false
+)
+
+/** One MCP server from `~/.kiro/settings/mcp.json`. */
+@Serializable
+data class KiroMcpServer(
+    val name: String = "",
+    val type: String = "stdio",
+    val command: String = "",
+    val args: List<String> = emptyList(),
+    val env: Map<String, String> = emptyMap(),
+    val url: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val disabled: Boolean = false
+)
+
+@Serializable
+private data class KiroMcpListResponse(
+    val success: Boolean = false,
+    val error: String? = null,
+    val path: String = "",
+    val servers: List<KiroMcpServer> = emptyList()
+)
+
+/** One installed Kiro Power (a plugin folder under `~/.kiro/powers/`). */
+@Serializable
+data class KiroPower(
+    val name: String = "",
+    val title: String = "",
+    val description: String = "",
+    val path: String = ""
+)
+
+@Serializable
+private data class KiroPowersListResponse(
+    val success: Boolean = false,
+    val error: String? = null,
+    val powers: List<KiroPower> = emptyList()
+)
+
+/** `~/.kiro/settings/permissions.yaml` (the user's permission rules). */
+@Serializable
+data class KiroPermissions(
+    val success: Boolean = false,
+    val error: String? = null,
+    val path: String = "",
+    val content: String = "",
+    val exists: Boolean = false
 )
 
 /** A server→client request waiting for an answer (an approval: `session/request_permission`). */
@@ -336,5 +384,82 @@ class KiroBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.i
         Unit
     }
 
-    private fun JsonObject.o(key: String): JsonObject? = this[key] as? JsonObject
+    // ---- MCP servers, powers (plugins), permissions
+
+    /** The MCP servers in `~/.kiro/settings/mcp.json`. */
+    suspend fun mcpServers(): Result<List<KiroMcpServer>> = runCatching {
+        val r = withContext(Dispatchers.Default) { KiroJson.decodeFromString<KiroMcpListResponse>(execute(get("/mcp"))) }
+        if (!r.success) error(r.error ?: "Could not load MCP servers")
+        r.servers
+    }
+
+    suspend fun saveMcpServer(server: KiroMcpServer): Result<Unit> = runCatching {
+        val body = buildJsonObject {
+            put("action", "save")
+            put("server", buildJsonObject {
+                put("name", server.name)
+                put("type", server.type)
+                put("command", server.command)
+                put("args", JsonArray(server.args.map { JsonPrimitive(it) }))
+                put("env", JsonObject(server.env.mapValues { JsonPrimitive(it.value) }))
+                put("url", server.url)
+                put("headers", JsonObject(server.headers.mapValues { JsonPrimitive(it.value) }))
+                put("disabled", server.disabled)
+            })
+        }
+        checked(execute(post("/mcp", body)), "Could not save the MCP server")
+        Unit
+    }
+
+    suspend fun toggleMcpServer(name: String, disabled: Boolean): Result<Unit> = runCatching {
+        checked(execute(post("/mcp", buildJsonObject {
+            put("action", "toggle")
+            put("name", name)
+            put("disabled", disabled)
+        })), "Could not update the MCP server")
+        Unit
+    }
+
+    suspend fun removeMcpServer(name: String): Result<Unit> = runCatching {
+        checked(execute(post("/mcp", buildJsonObject {
+            put("action", "remove")
+            put("name", name)
+        })), "Could not remove the MCP server")
+        Unit
+    }
+
+    /** The Kiro Powers (plugins) installed in `~/.kiro/powers/`. */
+    suspend fun powers(): Result<List<KiroPower>> = runCatching {
+        val r = withContext(Dispatchers.Default) { KiroJson.decodeFromString<KiroPowersListResponse>(execute(get("/powers"))) }
+        if (!r.success) error(r.error ?: "Could not load powers")
+        r.powers
+    }
+
+    suspend fun installPower(source: String): Result<String> = runCatching {
+        val o = checked(execute(post("/powers", buildJsonObject {
+            put("action", "install")
+            put("source", source)
+        })), "Could not install the power")
+        o.str("output").orEmpty()
+    }
+
+    suspend fun uninstallPower(name: String): Result<String> = runCatching {
+        val o = checked(execute(post("/powers", buildJsonObject {
+            put("action", "uninstall")
+            put("name", name)
+        })), "Could not uninstall the power")
+        o.str("output").orEmpty()
+    }
+
+    /** The user's permission rules (`~/.kiro/settings/permissions.yaml`). */
+    suspend fun permissions(): Result<KiroPermissions> = runCatching {
+        val r = withContext(Dispatchers.Default) { KiroJson.decodeFromString<KiroPermissions>(execute(get("/permissions"))) }
+        if (!r.success) error(r.error ?: "Could not load permissions")
+        r
+    }
+
+    suspend fun savePermissions(content: String): Result<Unit> = runCatching {
+        checked(execute(post("/permissions", buildJsonObject { put("content", content) })), "Could not save permissions")
+        Unit
+    }
 }

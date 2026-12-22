@@ -164,9 +164,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
     /** One DeepSeek Harness page (which one: the dialog's dshPage). */
     DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
-    KIRO({ L.common.kiro }, { L.settings.dialog.installKiroCliAndSignIn }),
+    KIRO({ L.common.kiro }, { L.settings.dialog.kiroCliAccountMcpSkillsPermissions }),
     /** One Kiro page (which one: the dialog's kiroPage). */
-    KIRO_PAGE({ L.common.kiro }, { L.settings.dialog.installKiroCliAndSignIn }),
+    KIRO_PAGE({ L.common.kiro }, { L.settings.dialog.kiroCliAccountMcpSkillsPermissions }),
     AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
     GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
     MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),

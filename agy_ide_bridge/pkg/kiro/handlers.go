@@ -36,6 +36,9 @@ var upgrader = websocket.Upgrader{
 //	POST /api/kiro/login | GET /api/kiro/login/job   device-code login (Builder ID) started by the bridge
 //	POST /api/kiro/logout
 //	GET  /api/kiro/cli/job; POST /api/kiro/cli/install   install or update Kiro CLI
+//	GET  /api/kiro/mcp; POST /api/kiro/mcp   MCP servers in ~/.kiro/settings/mcp.json (save, toggle, remove)
+//	GET  /api/kiro/powers; POST /api/kiro/powers   installed Kiro Powers (~/.kiro/powers), install / uninstall
+//	GET  /api/kiro/permissions; POST /api/kiro/permissions   user permissions.yaml rules
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/kiro")
 	switch {
@@ -80,6 +83,12 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handleLogout(w, r)
 	case path == "/cli/job" || strings.HasPrefix(path, "/cli/"):
 		m.handleInstall(w, r, strings.TrimPrefix(path, "/cli/"))
+	case path == "/mcp" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
+		m.handleMcp(w, r)
+	case path == "/powers" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
+		m.handlePowers(w, r)
+	case path == "/permissions" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
+		m.handlePermissions(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "unknown kiro endpoint"})
 	}
