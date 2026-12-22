@@ -42,7 +42,7 @@ object GuideWriter {
         val main = pages(sections, "SettingsSection").toMutableMap()
         // The Settings home link uses the plural label, unlike the page title.
         main["LANGUAGE"] = Page(label("settings.home.language"), main.getValue("LANGUAGE").hint)
-        val agents = listOf("Claude", "OpenCode", "Codex", "Dsh").associate { agent ->
+        val agents = listOf("Claude", "OpenCode", "Codex", "Dsh", "Kiro").associate { agent ->
             "${agent.uppercase()}_PAGE" to pages(source("${agent}SettingsScreen"), "${agent}SettingsPage")
         }
         val parents = mutableMapOf<String, String>()
