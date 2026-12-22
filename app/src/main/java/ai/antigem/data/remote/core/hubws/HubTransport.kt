@@ -59,7 +59,7 @@ object HubTransport {
     }
 
     /**
-     * The WebSocket's client: the same proxy selector, timeouts, pool and ping interval (remote hubs) as gRPC, without
+     * The WebSocket's client: the same proxy selector, timeouts, pool and ping interval as gRPC, without
      * its interceptors (they are for HTTP calls; the edge header is set on the upgrade, the token inside each call).
      */
     private fun wsClient(): OkHttpClient = AgyOkHttpClient.client.newBuilder().apply {

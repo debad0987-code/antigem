@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"gemini-server/pkg/preview"
 )
@@ -20,6 +21,33 @@ var messageListPath = regexp.MustCompile(`^/session/[^/]+/message$`)
 
 var toolPartSkip = map[string]bool{"id": true, "type": true, "status": true, "name": true, "command": true,
 	"filePath": true, "path": true, "pattern": true, "url": true, "description": true, "title": true}
+
+// stripPreviewDataUris clears large inline data: URIs on tool file parts instead of slicing their base64 in half
+// (which would send ~5 KB of corrupted data per screenshot). Keeps type, mime and name so the collapsed card still
+// shows its picture count, and adds the stripped bytes to *cut so the part gets antigem_full_size.
+func stripPreviewDataUris(part map[string]interface{}, cut *int64) bool {
+	state, _ := part["state"].(map[string]interface{})
+	items, _ := state["content"].([]interface{})
+	changed := false
+	for _, item := range items {
+		obj, _ := item.(map[string]interface{})
+		if obj == nil || obj["type"] != "file" {
+			continue
+		}
+		uri, _ := obj["uri"].(string)
+		if len(uri) > preview.Min && strings.HasPrefix(uri, "data:") {
+			if mime, _ := obj["mime"].(string); mime == "" {
+				if semi := strings.IndexByte(uri, ';'); semi > 5 {
+					obj["mime"] = uri[5:semi]
+				}
+			}
+			*cut += int64(len(uri))
+			obj["uri"] = ""
+			changed = true
+		}
+	}
+	return changed
+}
 
 // previewMessages is a message list answer with its long tool part strings cut (body itself when nothing is cut).
 func previewMessages(body []byte) []byte {
@@ -41,7 +69,11 @@ func previewMessages(body []byte) []byte {
 				continue
 			}
 			var cut int64
-			if _, ch := preview.Cut(part, &cut, toolPartSkip); ch {
+			ch := stripPreviewDataUris(part, &cut)
+			if _, c := preview.Cut(part, &cut, toolPartSkip); c {
+				ch = true
+			}
+			if ch {
 				part[preview.FullSizeKey] = cut
 				changed = true
 			}

@@ -4,7 +4,6 @@ import ai.antigem.ui.components.AgentControlMenu
 import ai.antigem.ui.components.ContextDropdown
 import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.components.ContextTokenRow
-import ai.antigem.ui.components.LocalComposerChoices
 import ai.antigem.domain.model.AgyQuotaGroups
 import ai.antigem.domain.model.QuotaAgent
 import ai.antigem.ui.models.QuotaControls
@@ -165,14 +164,13 @@ fun AgyControlsStrip(
     val usage = context?.usage?.takeIf { it.max_context_tokens > 0 }
     // the chosen model's own limit: switching models changes it at once (the hub's reading follows with the next reply)
     val maxTokens = model?.contextLimit?.takeIf { it > 0 } ?: usage?.max_context_tokens ?: 0
-    // an agy older than AntiGem needs: asks to update it (Settings → Account & CLI), before the strip may leave early
+    // Older agy versions can be updated through Settings → Account & CLI.
     val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
     if (ai.antigem.ui.navigation.LocalBranchActive.current) {
         ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { window.settings(ai.antigem.ui.settings.SettingsSection.AGY_CLI) }
     }
     // Browser chip: agy's own web page for local chats (a cloud chat runs in Google's cloud)
     val browserChip = !isCloud
-    if (preset == null && (model == null || levels.size < 2) && usage == null && groups.isEmpty() && !browserChip && LocalComposerChoices.current?.prompts?.available != true) return
 
     AgentControlMenu(
         AgentKind.AGY,

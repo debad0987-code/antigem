@@ -9,11 +9,14 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.antigem.data.agent.queue.*
+import ai.antigem.data.agent.RunningCommand
+import ai.antigem.data.agent.afterCommandDelay
 import ai.antigem.data.context.GlobalContext
 import ai.antigem.data.context.PromptVariables
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyHubClient
+import ai.antigem.data.remote.AntiGemGuide
 import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
@@ -36,6 +39,7 @@ import kotlinx.coroutines.NonCancellable
 import ai.antigem.ui.components.SharedConversationData
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
+import ai.antigem.ui.components.label
 import ai.antigem.ui.components.archiveTitle
 import ai.antigem.ui.components.stageSharedChat
 import ai.antigem.data.security.UserConfirm
@@ -956,25 +960,56 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
             QueueDecision.SEND -> Unit
         }
-        if (_contextSend.value != null || (memoryWait != null && PromptVariables.config.value.enabled && delivery == null)) {
+        val question = AntiGemGuide.question(content)
+        if (_contextSend.value != null || (memoryWait != null && (question != null || PromptVariables.config.value.enabled) && delivery == null)) {
             if (delivery == null) {
                 ai.antigem.ui.components.AppToastHelper.showToast(L.chat.screen.preparingContext, ai.antigem.ui.components.ChatToastType.INFO)
             } else delivery.defer()
             return false
         }
-        // Local: only what the user typed reaches the model (no app context, memory, commands or files)
+        // Local resolves explicit guide questions during inference without contacting the bridge.
         if (isLocalActive) {
             localBackend.sendMessage(content, delivery)
             return true
         }
+        if (question != null && destination != null) {
+            val cloud = currentConversation.value?.isCloud == true
+            prepareContextSend(destination, content, attachments, delivery, prepare = {
+                AntiGemGuide.prepare(getApplication(), question, cloud)
+            }) { guide ->
+                val typed = PromptExpansion.withGuide(content, "Active AntiGem agent: ${destination.agent.label()}.\n$guide")
+                withSendAttachments(attachments, delivery) {
+                    sendExpanded(content, typed, attachments, delivery, destination)
+                }
+            }
+            return true
+        }
+        val jarvis = ai.antigem.data.jarvis.JarvisController
+        val typed = PromptExpansion.expand(content, jarvis = jarvis.isAttached && jarvis.isJarvisTarget(currentConversation.value?.id))
+        return sendExpanded(content, typed, attachments, delivery, destination)
+    }
+
+    /** Backends synchronously take the composer's files. Preserve files added for the next draft. */
+    private inline fun withSendAttachments(attachments: List<ChatAttachment>, delivery: QueueDelivery?, send: () -> Unit) {
+        if (delivery != null) return send()
+        val next = _attachments.value
+        _attachments.value = attachments
+        try {
+            send()
+        } finally {
+            _attachments.value = (_attachments.value + next).distinctBy { it.id }
+        }
+    }
+
+    private fun sendExpanded(
+        content: String, typed: String, attachments: List<ChatAttachment>, delivery: QueueDelivery?, destination: QueueKey?
+    ): Boolean {
         val refs = ai.antigem.data.files.AttachedFiles.refsOf(attachments)
         // an Antigravity cloud chat runs in Google's cloud, where these paths mean nothing: its files go with the
         // message itself (AgyChatBackend.sendMessage), so its text gets no file list
         val listed = if (currentConversation.value?.isCloud == true) emptyList() else refs
         val jarvis = ai.antigem.data.jarvis.JarvisController
         val chatId = currentConversation.value?.id
-        // (EGM's commands tell a Jarvis chat to run the reviewers as task chats)
-        val typed = PromptExpansion.expand(content, jarvis = jarvis.isAttached && jarvis.isJarvisTarget(chatId))
         val expanded = if (listed.isEmpty()) typed
             else listOf(typed, ai.antigem.data.files.AttachedFiles.block(listed)).filter { it.isNotBlank() }.joinToString("\n\n")
         // a Jarvis chat on screen: its message carries Jarvis' hidden note (or goes to the voice Jarvis chat as a typed turn)
@@ -1008,19 +1043,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 context?.fingerprint?.let { stampGlobalContext(chatId, it) }
                 if (memory != null) ai.antigem.data.memory.AgentMemory.markSent(chatId ?: currentConversation.value?.id)
                 val backend = backendOf(currentConversation.value?.agent)
-                if (deferred && delivery == null) {
-                    // Backends synchronously take the composer's files. Keep files added for the next draft.
-                    val next = _attachments.value
-                    _attachments.value = attachments
-                    try {
-                        backend.sendMessage(prepared, null)
-                    } finally {
-                        _attachments.value = (_attachments.value + next).distinctBy { it.id }
-                    }
+                if (deferred) {
+                    withSendAttachments(attachments, delivery) { backend.sendMessage(prepared, delivery) }
                 } else backend.sendMessage(prepared, delivery)
             }
             if (destination != null && context != null && context.needsResolution) {
-                prepareContextSend(destination, content, attachments, delivery, context, ::dispatch)
+                prepareContextSend(destination, content, attachments, delivery, prepare = {
+                    val resolved = try {
+                        context.resolve()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val enabled = PromptVariables.config.value.enabled
+                    if (enabled && resolved?.incomplete != false) {
+                        AppToastHelper.showToast(L.chat.screen.contextVariablesIncomplete, ChatToastType.INFO)
+                    }
+                    context.note(resolved?.takeIf { enabled })
+                }) { dispatch(it, true) }
             } else dispatch(context?.note())
         }
         if (delivery?.steerTurn != null) {
@@ -1108,8 +1149,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         content: String,
         attachments: List<ChatAttachment>,
         delivery: QueueDelivery?,
-        context: GlobalContext.Outgoing,
-        dispatch: (note: String, deferred: Boolean) -> Unit
+        prepare: suspend () -> String,
+        dispatch: (String) -> Unit
     ) {
         val pending = ContextSend(key, content)
         if (delivery == null && attachments.isNotEmpty()) {
@@ -1121,27 +1162,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             var handedOff = false
             try {
-                val resolved = try {
-                    context.resolve()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
+                val note = prepare()
+                currentCoroutineContext().ensureActive()
                 if (!ownsContextSend(pending) || queueTarget()?.available == false) return@launch
-                val enabled = PromptVariables.config.value.enabled
-                if (enabled && resolved?.incomplete != false) {
-                    ai.antigem.ui.components.AppToastHelper.showToast(
-                        L.chat.screen.contextVariablesIncomplete, ai.antigem.ui.components.ChatToastType.INFO
-                    )
-                }
-                // Queue validation must see the real backend state after preparation.
-                _contextSend.value = null
-                dispatch(context.note(resolved?.takeIf { enabled }), true)
-                handedOff = true
-            } finally {
+                // A guide may hand off to a second preparation for global context variables.
                 _contextSend.value = null
                 contextSendJob = null
+                dispatch(note)
+                handedOff = true
+            } finally {
+                if (_contextSend.value === pending) {
+                    _contextSend.value = null
+                    contextSendJob = null
+                }
                 if (!handedOff) {
                     if (delivery != null) delivery.defer()
                     else if (discardContextSend === pending) attachments.forEach(::discardAttachment)
@@ -1562,6 +1595,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentConversation = store.currentConversation
     val currentConversation: StateFlow<Conversation?> = _currentConversation.asStateFlow()
     val newChatDraftId = store.newChatDraftId.asStateFlow()
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val runningCommands: StateFlow<List<RunningCommand>> = currentConversation
+        .map { it?.let { chat -> chat.agent to chat.id } }.distinctUntilChanged()
+        .flatMapLatest { owner ->
+            if (owner == null) flowOf(emptyList<RunningCommand>())
+            else backendOf(owner.first).runningCommands.map { commands ->
+                commands.filter { it.agent == owner.first && it.conversationId == owner.second }
+            }
+        }.afterCommandDelay().stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), emptyList())
+
+    suspend fun killRunningCommand(command: RunningCommand): Boolean =
+        backendOf(command.agent).killRunningCommand(command)
 
     private val _sharedConversationPreview = MutableStateFlow<ai.antigem.ui.components.SharedConversationData?>(null)
     val sharedConversationPreview: StateFlow<ai.antigem.ui.components.SharedConversationData?> = _sharedConversationPreview.asStateFlow()
@@ -2467,7 +2513,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val backend = backendOf(c.agent)
         val turn = backend.queueTurn.value?.takeIf { it.chat == c.id }
         val available = when (c.agent) {
-            AgentKind.AGY -> systemConnectionState.value.canSend && !agyBackend.isReconnecting.value
+            AgentKind.AGY -> systemConnectionState.value.canSend && !agyBackend.isReconnecting.value && !agyBackend.readFailed.value
             AgentKind.CLAUDE -> claudeAccount.state.value.withCustomModels(
                 ai.antigem.data.agent.claude.ClaudeChatBackend.providerOf(claudeBackend.selectedModelId.value).isNotBlank()
             ) == ai.antigem.data.agent.claude.ClaudeStatus.READY
@@ -2537,7 +2583,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             merge(
                 store.currentConversation, isCurrentChatActivelyRunning, isCurrentChatBackgroundActive,
                 isStreaming, agentLoading, conversationError, queuedMessages, selectedModelId, enabledAgents,
-                systemConnectionState, agyBackend.isReconnecting, agyBackend.pendingSendChat, pendingApprovals,
+                systemConnectionState, agyBackend.isReconnecting, agyBackend.readFailed, agyBackend.pendingSendChat, pendingApprovals,
                 claudeAccount.state, claudeBackend.pendingPermissions, claudeBackend.isCompacting,
                 openCodeBackend.state, openCodeBackend.pendingPermissions, codexBackend.state,
                 codexBackend.pendingApprovals, dshBackend.state, dshBackend.pendingApprovals,

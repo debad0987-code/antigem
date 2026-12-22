@@ -34,6 +34,17 @@ class ForegroundRecoveryTest {
         assertEquals(ForegroundRecovery.NONE, result)
     }
 
+    @Test fun lostStatusOnWakeNeedsAConfirmedExit() = runBlocking {
+        for (next in listOf(null, "online", "error")) {
+            var reads = 0
+            val result = foregroundRecovery({ true }, { true }, { if (++reads == 1) null else next }, {})
+            assertEquals(if (next == "error") ForegroundRecovery.HUB else ForegroundRecovery.NONE, result)
+            assertEquals(2, reads)
+        }
+        var eligible = true
+        assertEquals(ForegroundRecovery.NONE, foregroundRecovery({ eligible }, { true }, { null }, { eligible = false }))
+    }
+
     @Test fun liveBridgeNeverRestartsForHubProblems() = runBlocking {
         for (status in listOf("starting", "online", "idle", null)) {
             assertEquals(ForegroundRecovery.NONE, foregroundRecovery({ true }, { true }, { status }))

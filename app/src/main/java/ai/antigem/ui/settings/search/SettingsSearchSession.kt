@@ -84,8 +84,10 @@ internal fun rememberSettingsIndex(
     val servers = if (access.allows(SettingsSection.MCP)) names() else emptyList()
     val packs by ai.antigem.ui.components.pet.pack.PetPacks.packs.collectAsState()
     val path by ai.antigem.data.local.chroot.ChrootManager.activePath.collectAsState()
-    var result by remember(language, version, languages, access, servers, path, packs, retry) { mutableStateOf(IndexLoad()) }
-    LaunchedEffect(language, version, languages, access, servers, path, packs, retry) {
+    // Keep one published index for this open search. Input changes restart only the
+    // producer so typing can still use the last successful index during a refresh.
+    return produceState(IndexLoad(), language, version, languages, access, servers, path, packs, retry) {
+        if (value.failed) value = IndexLoad()
         try {
             val input = withContext(Dispatchers.IO) {
                 val installed = languages.ifEmpty { LanguageManager.refreshList() }
@@ -105,14 +107,13 @@ internal fun rememberSettingsIndex(
                     localTermux = input.termux && !input.chroot && !access.remote && !access.pcActive)
             }
             cache = input to index
-            result = IndexLoad(index)
+            value = IndexLoad(index)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            result = IndexLoad(failed = true)
+            if (value.index == null) value = IndexLoad(failed = true)
         }
-    }
-    return result
+    }.value
 }
 
 /** Recent searches and recently opened results, kept on the phone. */

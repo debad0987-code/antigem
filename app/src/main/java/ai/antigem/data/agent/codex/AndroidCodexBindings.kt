@@ -38,6 +38,7 @@ fun androidCodexBridgeClient(bridge: AgyBridgeService = AgyBridgeService.instanc
 
 /** Android-owned host callbacks for [CodexChatBackend], retaining all phone behaviors. */
 class AndroidCodexBackendHost(private val application: Application) : CodexBackendHost {
+    override val supportsAsyncQuestions: Boolean get() = true
     override fun storeDataUri(dataUri: String): String = InlineMediaStore.storedDataUri(dataUri)
     override fun rawFileUrl(path: String): String = FileExplorerApi.rawUrl(path)
     override fun mimeOf(path: String): String = AttachedFiles.mimeOf(path)

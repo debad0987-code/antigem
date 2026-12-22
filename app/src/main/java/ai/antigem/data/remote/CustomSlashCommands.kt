@@ -156,6 +156,9 @@ object CustomSlashCommands {
     fun save(command: CustomSlashCommand, previousName: String? = null) {
         require(NAME.matches(command.name)) { ai.antigem.i18n.L.settings.alpha.badCommand }
         require(!command.name.equals("plu", ignoreCase = true)) { ai.antigem.i18n.L.settings.alpha.reserved }
+        require(!command.name.equals(AntiGemGuide.COMMAND, ignoreCase = true) || command.name.equals(previousName, ignoreCase = true)) {
+            ai.antigem.i18n.L.chat.appGuide.reserved
+        }
         require(commands.none { it.name.equals(command.name, ignoreCase = true) && !it.name.equals(previousName, ignoreCase = true) }) { ai.antigem.i18n.L.settings.alpha.exists(command.name) }
         require(command.expansion.isNotBlank() || command.pluginId.isNotBlank()) { ai.antigem.i18n.L.settings.alpha.emptyCommand }
         val index = commands.indexOfFirst { it.name.equals(previousName, ignoreCase = true) }

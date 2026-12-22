@@ -309,7 +309,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             state.o("metadata").long("exit")?.let { p.exitCode = it.toInt() }
                             p.toolAnswers = answersOf(state.o("metadata"))
                             p.toolMeta = toolMetaOf(state.o("metadata"))
-                            p.toolImages = contentImages(state.a("content"), p.key)
+                            p.toolImages = contentImages(state.a("content"), p.key, detailPending = p.detailPending)
                             keepReadLines(p)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
                             p.waitedMs = co.o("time").long("ran")?.let { ran -> co.o("time").long("created")?.let { ran - it } }?.takeIf { it > 0 }
@@ -722,6 +722,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
         messages[id] ?: Msg(id, "assistant", started ?: System.currentTimeMillis()).also { messages[id] = it }
 
     private fun lastAssistant(): Msg? = messages.values.lastOrNull { it.role == "assistant" }
+
+    internal fun isLiveShell(call: String?): Boolean {
+        if (!isTurnActive || call == null) return false
+        for (msg in messages.values.reversed()) {
+            if (msg.role == "user") break
+            val p = msg.parts.find { it.key == "tool:$call" } ?: continue
+            return p.toolStatus == "RUNNING" && !p.awaitingPermission && p.toolMeta?.backgroundShell == null
+        }
+        return false
+    }
 
     private fun findTool(toolId: String?): Part? {
         if (toolId == null) return null
@@ -1265,17 +1275,32 @@ class OpenCodeTranscript(var sessionId: String = "") {
         fun contentText(content: JsonArray?): String =
             content.orEmpty().mapNotNull { c -> c.obj()?.takeIf { it.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
 
+        /** Marker [preview.Text] inserts when the bridge cuts a long string in a message-list preview. */
+        private const val PREVIEW_CUT_MARKER = "\n⋯ "
+
         /** The pictures of a tool result: its `file` items with an image type (a data uri, or a file / web address). */
-        fun contentImages(content: JsonArray?, idBase: String): List<ai.antigem.domain.model.ChatAttachment> =
+        fun contentImages(
+            content: JsonArray?,
+            idBase: String,
+            detailPending: Boolean = false
+        ): List<ai.antigem.domain.model.ChatAttachment> =
             content.orEmpty().mapIndexedNotNull { i, c ->
                 val o = c.obj() ?: return@mapIndexedNotNull null
                 if (o.str("type") != "file") return@mapIndexedNotNull null
                 val uri = o.str("uri").orEmpty()
-                val mime = o.str("mime") ?: uri.removePrefix("data:").substringBefore(';')
+                val mime = o.str("mime")?.takeIf { it.isNotBlank() }
+                    ?: uri.takeIf { it.startsWith("data:") }?.removePrefix("data:")?.substringBefore(';')
+                    ?: ""
                 if (!mime.startsWith("image/")) return@mapIndexedNotNull null
                 val name = o.str("name")?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "image_${i + 1}"
                 val id = safeId("${idBase}_img_$i")
+                val previewOmitted = uri.isBlank() || (uri.startsWith("data:") && uri.contains(PREVIEW_CUT_MARKER))
                 when {
+                    previewOmitted -> if (detailPending) {
+                        // The bridge omitted or preview-cut this inline image; keep a lightweight placeholder
+                        // (no bytes in RAM) so the collapsed card keeps its picture badge and loads on expand.
+                        ai.antigem.domain.model.ChatAttachment(id = id, name = name, path = "", isImage = true, mimeType = mime)
+                    } else null
                     uri.startsWith("data:") && uri.contains(";base64,") -> ai.antigem.data.media.InlineMediaStore.stored(
                         ai.antigem.domain.model.ChatAttachment(
                             id = id, name = name, path = "", isImage = true, mimeType = mime, base64 = uri.substringAfter(";base64,")

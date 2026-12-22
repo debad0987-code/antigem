@@ -167,9 +167,13 @@ func (s *Session) attnInputLocked(typ string, line []byte) {
 		var c struct {
 			Response struct {
 				RequestID string `json:"request_id"`
+				Answer    struct {
+					Behavior string `json:"behavior"`
+				} `json:"response"`
 			} `json:"response"`
 		}
 		if json.Unmarshal(line, &c) == nil && c.Response.RequestID != "" {
+			s.commands.Reply(s.ID, c.Response.RequestID, c.Response.Answer.Behavior == "allow")
 			s.attnAnsweredLocked(c.Response.RequestID)
 		}
 	case "control_request":

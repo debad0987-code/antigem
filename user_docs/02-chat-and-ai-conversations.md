@@ -98,12 +98,53 @@ Every message bubble in the conversation stream provides interactive tools:
 - **Copy message**: Copies your prompt text to the clipboard (labeled `"Copied Prompt"`, displays toast *"Copied prompt"*).
 
 ### Assistant Message Actions:
+- **Read aloud**: Tap Play under a reply or use Read aloud on selected text. Tap the text in the player to open the reader. You can pause, change speed, jump forward or back, or tap a block to hear it again.
 - **Copy message**: Tap the copy icon to copy the AI's reply to the clipboard (labeled `"Copied Response"`, displays toast *"Copied response"*).
 - **Select text**: Tap the select text icon to open the **Select text** sheet. This lets you highlight and copy specific sentences or paragraphs rather than the whole response.
 - **Regenerate response**: Tap the refresh icon. The dialog prompts: **Regenerate response?** (*"The conversation from this point on will be replaced with a new answer."*). Confirming discards later turns and re-runs the turn with the active model.
 - **Show Details / Show less**: For lengthy responses, tool calls, and thinking processes:
   - Tap **Show Details ▼** to expand full logs, stdout, stderr, and reasoning traces.
   - Tap **Hide ▲** (or **Show less ▲**) to collapse them back to a tidy view.
+
+### Choosing a reading voice
+
+Go to **Settings → Chat & navigation → Read aloud**. The initial choice is **This device**. Tap **Voice** to search Android voices, or choose a language to let Android pick a voice. Some Android voices require a connection. Word highlighting depends on the Android engine.
+
+For online speech, choose **Voice engine**, tap **API key**, save the provider’s key and choose a voice. Tap **Test voice** to hear a short sample. You can change the sample to a sentence in your language. Online tests and playback send text to the displayed service and can use paid credits.
+
+| Service | Choosing a voice |
+| --- | --- |
+| [Fish Audio](https://docs.fish.audio/features/text-to-speech) | Tap **Browse voices** to search the [voice library](https://docs.fish.audio/api-reference/endpoint/model/list-models). Turn on **Browse only my workspace voices** for your own voices. You can also paste a reference ID. Language affects how numbers and dates are read. |
+| [ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) | Choose an [account voice](https://elevenlabs.io/docs/api-reference/voices/search) or paste its ID. Multilingual v2 detects the language. To set a language code, try Flash v2.5. The 192 kbps option requires Creator or higher. |
+| [Google Cloud](https://docs.cloud.google.com/text-to-speech/docs/reference/rest/v1/voices/list) | Choose a voice to set its language automatically. Changing the language clears the previous voice. |
+| [OpenAI-compatible](https://developers.openai.com/api/docs/guides/text-to-speech/) | Use the default server or enter the service’s base URL, including the API version. AntiGem appends `/audio/speech`. The list offers OpenAI voice names. You can type another voice or model ID supported by your server. |
+| Custom voice API | Follow the example below for a service that accepts a JSON POST. |
+
+Each provider remembers its own settings. [Jarvis](11-jarvis-voice-assistant.md) and Read aloud have separate choices. When both use the same provider and server, the API key dialog can copy the other profile’s key. Later edits and deletions affect only the profile you change.
+
+**Long replies.** Online playback starts with at most 160 characters. Later blocks can contain up to 420 characters and group short paragraphs. The reader highlights the current block and fetches one block ahead. Timing depends on the audio left at your playback speed, the length of the next block and how quickly the service responded. For a 30-second block at normal speed, the next request usually starts about eight seconds in. Pause keeps your place and prevents new requests. Speed changes are local.
+
+**Replay.** Tap any block you’ve heard to play it again without another API call. When the reply finishes, Play starts again from the beginning. Back and the down arrow return to the mini-player and keep your audio. Short replies stay in memory. Longer ones also use temporary private storage. Stop, closing the last chat window, playing a different message or switching chats clears the session and cancels pending requests. The service may still bill requests it already received.
+
+### Custom voice API
+
+Use the provider’s full HTTPS endpoint. A service running on the phone can use HTTP on localhost. Enter credentials only in **API key**. For an Authorization bearer token, keep the default header and switch. For an API that expects the raw key in X-API-Key, enter that header and turn off **Add Bearer before the key**. Leave the key blank if authentication is unnecessary.
+
+Match the JSON request body to the service’s documentation. For example, a server that expects a nested input object might use
+
+```json
+{
+  "input": { "text": "[[text]]" },
+  "voice_id": "[[voice]]",
+  "language": "[[language]]",
+  "model": "[[model]]",
+  "mp3_bitrate": "[[bitrate]]"
+}
+```
+
+Only `[[text]]` is required. Remove fields your server does not use. AntiGem escapes text automatically. A quoted `[[bitrate]]` or `[[speed]]` value becomes a number. Chat requests normal speed and adjusts playback locally. Jarvis passes its delivery speed. A path such as `/speak/[[voice]]` accepts an ID made of letters, digits, underscores or hyphens.
+
+Leave **Base64 audio field** blank for a playable audio file such as MP3. For a JSON response like `{"data":{"audio":"…"}}`, enter `data.audio`. The custom adapter expects one audio response per POST. Streaming events, separate download URLs and asynchronous job polling require a different adapter.
 
 ---
 

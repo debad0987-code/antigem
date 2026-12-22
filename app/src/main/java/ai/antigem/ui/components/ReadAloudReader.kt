@@ -44,11 +44,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ReadAloudReaderOverlay(state: ReadAloudState, onDismiss: () -> Unit) {
+internal fun ReadAloudReaderOverlay(state: ReadAloudState, onCollapse: () -> Unit) {
     // A dialog lives in another Android window. Keep the speed menu and its focus in that window.
     val menus = remember { ChatOverlays() }
     Dialog(
-        onDismissRequest = { menus.menu?.dismiss?.invoke() ?: onDismiss() },
+        // Back closes the menu first, then collapses the reader into the mini-player.
+        onDismissRequest = { menus.menu?.dismiss?.invoke() ?: onCollapse() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         CompositionLocalProvider(
@@ -59,7 +60,7 @@ internal fun ReadAloudReaderOverlay(state: ReadAloudState, onDismiss: () -> Unit
                 .onSizeChanged { menus.windowSize = it }.onPreviewKeyEvent(menus::onKey)) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding().hiddenWhileOffscreen(menus.menu == null),
                     contentAlignment = Alignment.TopCenter) {
-                    ReaderPage(state, onDismiss)
+                    ReaderPage(state, onCollapse)
                 }
                 ChatMenuHost(menus, null)
             }
@@ -152,8 +153,9 @@ private fun ReaderPage(state: ReadAloudState, onDismiss: () -> Unit) {
                 ) {
                     itemsIndexed(segments, key = { index, _ -> index }) { index, segment ->
                         ReaderSentence(
-                            text = segment.text, index = index, active = current == index, played = index < current,
-                            paragraph = segment.paragraphBreakBefore, onClick = { seek(index, play = true) }
+                            text = segment.text, index = index, active = current == index && !state.isFinished,
+                            played = index < current || state.isFinished,
+                            paragraph = segment.paragraphBreakBefore, online = state.online, onClick = { seek(index, play = true) }
                         )
                     }
                 }
@@ -213,7 +215,7 @@ private val readerText get() = ChatType.answer.body.copy(fontSize = 18.sp, lineH
 
 @Composable
 private fun ReaderSentence(
-    text: String, index: Int, active: Boolean, played: Boolean, paragraph: Boolean, onClick: () -> Unit
+    text: String, index: Int, active: Boolean, played: Boolean, paragraph: Boolean, online: Boolean, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     // Keep exactly the same line breaks and padding when the highlight moves.
@@ -223,10 +225,14 @@ private fun ReaderSentence(
             .semantics { selected = active }.clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        if (active) {
+        if (active && !online) {
             ActiveSegmentText(text, index)
         } else {
-            Text(text, style = readerText, color = if (played) colors.onSurfaceVariant else colors.onSurface.copy(alpha = .86f))
+            Text(text, style = readerText, color = when {
+                active -> colors.onSurface
+                played -> colors.onSurfaceVariant
+                else -> colors.onSurface.copy(alpha = .86f)
+            })
         }
     }
 }
@@ -257,11 +263,11 @@ private fun ReaderTransport(state: ReadAloudState, current: Int, seek: (Int) -> 
         val narrow = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.4f
         val skipControls: @Composable () -> Unit = {
             IconButton(onClick = { seek(current - 1) }, enabled = current > 0) {
-                Icon(Icons.Rounded.SkipPrevious, L.components.readAloud.previousSentence, Modifier.size(26.dp))
+                Icon(Icons.Rounded.SkipPrevious, if (state.online) L.speech.previousBlock else L.components.readAloud.previousSentence, Modifier.size(26.dp))
             }
             ReadAloudToggle(state, 50.dp)
             IconButton(onClick = { seek(current + 1) }, enabled = current < state.segments.lastIndex) {
-                Icon(Icons.Rounded.SkipNext, L.components.readAloud.nextSentence, Modifier.size(26.dp))
+                Icon(Icons.Rounded.SkipNext, if (state.online) L.speech.nextBlock else L.components.readAloud.nextSentence, Modifier.size(26.dp))
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

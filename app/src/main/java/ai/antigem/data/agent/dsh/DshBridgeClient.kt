@@ -11,7 +11,7 @@ import ai.antigem.data.agent.opencode.str
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyBridgeService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -481,11 +481,16 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                runCatching { DshJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySend(DshSocketEvent.Frame(it)) }
+                runCatching { DshJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySendBlocking(DshSocketEvent.Frame(it)) }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                trySend(DshSocketEvent.Closed(null))
+                trySendBlocking(DshSocketEvent.Closed(null))
                 close()
             }
 
@@ -503,8 +508,9 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
         }
         val ws = bridge.wsClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
         awaitClose { ws.close(1000, null) }
-        // never drop a frame: a lost turn/end would leave the chat running forever
-    }.buffer(Channel.UNLIMITED)
+        // Bound decoded frames during replay or a slow page read. Backpressure the
+        // socket reader instead of dropping deltas or accumulating tool output.
+    }.buffer(8)
 
     // ---- process, install
 
@@ -603,6 +609,11 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
     /** Stop: the chat's turn and its shell jobs. */
     suspend fun cancel(sessionId: String): Result<JsonElement> = runCatching {
         checked(execute(post("/cancel", buildJsonObject { put("session_id", sessionId) })), L.agent.dshBridgeClient.couldNotStop)["result"] ?: JsonNull
+    }
+
+    internal suspend fun listJobs(sessionId: String): Result<List<JsonObject>> = runCatching {
+        val reply = checked(execute(get("/jobs?session_id=${enc(sessionId)}")), "Could not read jobs")
+        (reply["jobs"] as? JsonArray ?: error("Missing jobs")).mapNotNull { it.obj() }
     }
 
     suspend fun killJob(sessionId: String, jobId: String): Result<Unit> = runCatching {

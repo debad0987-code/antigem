@@ -12,6 +12,7 @@
 [![Go](https://img.shields.io/badge/Bridge-Go-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
 [![Releases](https://img.shields.io/github/v/release/antigem/antigem?style=flat-square&label=Download)](https://github.com/antigem/antigem/releases)
+[![Total GitHub release downloads](https://img.shields.io/github/downloads/antigem/antigem/total?style=flat-square&label=Downloads&color=blue)](#github-downloads)
 
 [Download](https://github.com/antigem/antigem/releases) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
 
@@ -254,6 +255,21 @@ If AntiGem has saved you some time, rescued you from a laptop-less emergency, or
 [![Buy Me a Momo](https://img.shields.io/badge/Buy%20Me%20a%20Momo-%F0%9F%A5%9F%20buymemomo.com%2Fantigem-FF6B8A?style=for-the-badge)](https://buymemomo.com/antigem)
 
 **Broke too?** Totally fair. Starring the repo, telling a friend about AntiGem, or reporting a bug helps just as much — no momos were harmed in this decision.
+
+### GitHub star history
+
+<a href="https://www.star-history.com/#antigem/antigem&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=antigem/antigem&amp;type=Date&amp;theme=dark">
+    <img src="https://api.star-history.com/svg?repos=antigem/antigem&amp;type=Date" alt="AntiGem’s GitHub stars over time" width="100%">
+  </picture>
+</a>
+
+### GitHub downloads
+
+[![Total GitHub release downloads over time and APK downloads by version](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
+
+The total includes all release files. The bars count APK downloads across all builds of each version, including updates and repeat downloads.
 
 ## Disclaimer
 

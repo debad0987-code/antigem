@@ -508,7 +508,7 @@ object AgentNotifier {
             duration(c)?.takeIf { !failed && c.final.isNotBlank() }?.let { L.attention.notifier.finishedInValue(it) }
         ).joinToString(" · ")
         val b = NotificationCompat.Builder(app, CH_DONE)
-            .setSmallIcon(if (failed) R.drawable.ic_notif_attention else R.drawable.ic_home_check)
+            .setSmallIcon(if (failed) R.drawable.ic_notif_attention else R.drawable.ic_notif_check)
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(sub)

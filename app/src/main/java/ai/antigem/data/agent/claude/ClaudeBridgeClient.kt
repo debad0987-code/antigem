@@ -39,6 +39,10 @@ class ClaudeBridgeClient(
 ) {
     private val jsonType = "application/json".toMediaType()
 
+    internal fun commands(chat: String) = ai.antigem.data.agent.watchBridgeCommands(
+        slowClient, url("/commands"), ai.antigem.domain.model.AgentKind.CLAUDE, chat
+    )
+
     private fun url(path: String) = AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/claude" + path
 
     private suspend inline fun <reified T> get(path: String): Result<T> = call(Request.Builder().url(url(path)).get().build())
@@ -405,6 +409,11 @@ class ClaudeBridgeClient(
                 runCatching { ClaudeJson.decodeFromString<BridgeFrame>(text) }
                     .onSuccess { trySendBlocking(ClaudeSocketEvent.Frame(it)) }
                     .onFailure { webSocket.cancel(); close() }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {

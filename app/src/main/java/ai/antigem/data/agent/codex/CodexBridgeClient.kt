@@ -8,7 +8,7 @@ import ai.antigem.data.agent.opencode.obj
 import ai.antigem.data.agent.opencode.str
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -191,11 +191,16 @@ class CodexBridgeClient(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                runCatching { CodexJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySend(CodexSocketEvent.Frame(it)) }
+                runCatching { CodexJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySendBlocking(CodexSocketEvent.Frame(it)) }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                trySend(CodexSocketEvent.Closed(null))
+                trySendBlocking(CodexSocketEvent.Closed(null))
                 close()
             }
 
@@ -213,8 +218,9 @@ class CodexBridgeClient(
         }
         val ws = transport.openWebSocket(Request.Builder().url(wsUrl).build(), listener)
         awaitClose { ws.close(1000, null) }
-        // never drop a frame: a lost turn/completed would leave the chat running forever
-    }.buffer(Channel.UNLIMITED)
+        // Bound decoded frames during replay or a slow page read. Backpressure the
+        // socket reader instead of dropping deltas or accumulating tool output.
+    }.buffer(8)
 
     /** Opens a live two-way Codex voice WebSocket (`/api/codex/voice/ws?threadId=...`) through the bridge. */
     fun openVoiceWebSocket(threadId: String, listener: WebSocketListener): WebSocket {

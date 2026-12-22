@@ -351,10 +351,16 @@ fun ChatScreen(
     var showArtifactsDrawer by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(Unit) {
+        val detach = ai.antigem.data.audio.ChatReadAloud.attachHost()
+        onDispose(detach)
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.onAppForegrounded()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.agyBackend.onChatHidden()
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForegrounded()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -490,6 +496,7 @@ fun ChatScreen(
     val bridgeStatusMessage by viewModel.bridgeStatusMessage.collectAsState()
     val isServerOnline by viewModel.isServerOnline.collectAsState()
     val isReconnecting by viewModel.isReconnecting.collectAsState()
+    val agyReadFailed by viewModel.agyBackend.readFailed.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
     val conversationError by viewModel.conversationError.collectAsState()
     val activeInstances by viewModel.activeInstances.collectAsState()
@@ -2029,17 +2036,14 @@ fun ChatScreen(
             // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
             val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
             val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
-            val slashSuggestions = remember(scopeKey, slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
-                if (!isSlashActive) emptyList()
-                else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
-                else {
-                    (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
-                        slashQuery.isBlank() ||
-                        item.name.contains(slashQuery, ignoreCase = true) ||
-                        item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
-                        item.description.contains(slashQuery, ignoreCase = true)
-                    }
+            val slashSuggestions = remember(scopeKey, slashQuery, effectiveSlashCommands, isSlashActive, slash?.nothingBefore, customCommands, installedPlugins) {
+                if (!isSlashActive) return@remember emptyList()
+                val candidates = if (slashQuery.startsWith("plu:", ignoreCase = true)) {
+                    ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
+                } else {
+                    ai.antigem.data.remote.PromptExpansion.baseSlashItems(slash?.nothingBefore == true) + effectiveSlashCommands
                 }
+                slashMatches(candidates, slashQuery)
             }
 
             // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
@@ -2298,7 +2302,7 @@ fun ChatScreen(
 
         // Disconnection / Reconnecting Inline Banner (Compact, non-intrusive with Reconnect action)
         AnimatedVisibility(
-            visible = isAgyChat && (isServerOnline == false || isReconnecting) && messages.isNotEmpty() && !inputExpanded,
+            visible = isAgyChat && (isServerOnline == false || agyReadFailed || isReconnecting) && messages.isNotEmpty() && !inputExpanded,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
@@ -2336,7 +2340,7 @@ fun ChatScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isReconnecting) L.chat.screen.connectingToAntigravity else L.chat.screen.antigravityDisconnected,
+                            text = if (isReconnecting) L.chat.screen.reconnectingToAntigravity else L.chat.screen.antigravityDisconnected,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = if (isReconnecting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer,
@@ -2433,11 +2437,12 @@ fun ChatScreen(
             )
         }
 
-        val pendingQuestion = remember(messages, isClaudeChat, isOpenCodeChat, isCodexChat) {
-            ai.antigem.ui.agents.findPendingQuestion(
-                currentConv?.agent ?: ai.antigem.domain.model.AgentKind.AGY,
-                messages
-            )
+        val asyncQuestion = if (isCodexChat && !isReadOnlyChat) {
+            viewModel.codexBackend.asyncQuestion.collectAsState().value?.takeIf { it.threadId == currentConv?.id }
+        } else null
+        val pendingQuestion = remember(messages, currentConv?.agent, asyncQuestion) {
+            ai.antigem.ui.agents.findPendingQuestion(currentConv?.agent ?: AgentKind.AGY, messages)
+                ?: asyncQuestion?.let { ai.antigem.ui.agents.PendingQuestion(AgentKind.CODEX, it.call, it.turnId) }
         }
         if (talkBackOn) {
             ChatTalkBackAnnouncer(
@@ -2584,7 +2589,8 @@ fun ChatScreen(
             pickerVisible = showModelSelector || showAttachmentSelector,
             restoreEditor = windowVisible && !showSettingsDialog && !showAttachFromFiles,
             agent = currentConv?.agent ?: newChatAgent,
-            isOnline = if (isAgyChat && customAgy) systemConnectionState.isReady && enabledModels.isNotEmpty() && currentConv?.isCloud != true
+            isOnline = if (isAgyChat && (isReconnecting || agyReadFailed)) false
+                else if (isAgyChat && customAgy) systemConnectionState.isReady && enabledModels.isNotEmpty() && currentConv?.isCloud != true
                 else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                 else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
                 else if (ai.antigem.ui.kiro.isKiroChatOnScreen()) !ai.antigem.ui.kiro.kiroStateOnScreen().isBlocking
@@ -2597,7 +2603,9 @@ fun ChatScreen(
                 else -> customAgy || systemConnectionState.isAuth
             },
             needsApiModel = needsApiModel,
-            offlineMessage = if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
+            offlineMessage = if (isAgyChat && isReconnecting) L.chat.screen.reconnectingToAntigravity
+            else if (isAgyChat && agyReadFailed) L.chat.screen.antigravityDisconnected
+            else if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
             else if (ai.antigem.ui.dsh.isDshChatOnScreen()) when (ai.antigem.ui.dsh.dshStateOnScreen()) {
                 ai.antigem.data.agent.dsh.DshState.NOT_INSTALLED -> L.chat.screen.dshIsNotInstalledOnThe
                 ai.antigem.data.agent.dsh.DshState.DISABLED, ai.antigem.data.agent.dsh.DshState.OUTDATED -> L.chat.screen.restartTheServerToUseDsh
@@ -3509,6 +3517,11 @@ fun ChatScreen(
             ChatJumpButton(listState, inputExpanded, onBottomAreaTopChanged,
                 promptNavigation = { placement ->
                     PromptNavigator(listState, feedItems, arrowsModifier = placement)
+                },
+                commands = { config ->
+                    if (windowVisible && !isReadOnlyChat && !drawerState.revealed) {
+                        RunningCommandButton(viewModel, convKey, config)
+                    }
                 }
             ) {
                 PromptJumpHold.release(listState)

@@ -43,3 +43,54 @@ func TestPreviewMessages(t *testing.T) {
 		t.Fatal("path match")
 	}
 }
+
+func TestPreviewMessagesStripsLargeToolDataUri(t *testing.T) {
+	bigImg := "data:image/jpeg;base64," + strings.Repeat("A", 8000)
+	bigNoMime := "data:image/png;base64," + strings.Repeat("B", 8000)
+	smallImg := "data:image/png;base64,iVBORw0KGgo="
+	body, _ := json.Marshal(map[string]interface{}{"data": []interface{}{
+		map[string]interface{}{"id": "m1", "type": "assistant", "content": []interface{}{
+			map[string]interface{}{"type": "tool", "id": "call_big", "name": "execute", "state": map[string]interface{}{
+				"status": "completed",
+				"content": []interface{}{
+					map[string]interface{}{"type": "text", "text": "ok"},
+					map[string]interface{}{"type": "file", "mime": "image/jpeg", "name": "shot.jpg", "uri": bigImg},
+					map[string]interface{}{"type": "file", "uri": bigNoMime},
+				}}},
+			map[string]interface{}{"type": "tool", "id": "call_small", "name": "execute", "state": map[string]interface{}{
+				"status": "completed",
+				"content": []interface{}{
+					map[string]interface{}{"type": "file", "mime": "image/png", "uri": smallImg},
+				}}},
+		}}}})
+	out := previewMessages(body)
+	var got struct {
+		Data []struct {
+			Content []map[string]interface{} `json:"content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	bigTool := got.Data[0].Content[0]
+	if bigTool["antigem_full_size"] == nil {
+		t.Fatal("expected antigem_full_size on tool with stripped data URI")
+	}
+	items := bigTool["state"].(map[string]interface{})["content"].([]interface{})
+	f1 := items[1].(map[string]interface{})
+	if f1["uri"] != "" || f1["mime"] != "image/jpeg" || f1["name"] != "shot.jpg" {
+		t.Fatalf("large image file part not stripped cleanly: %#v", f1)
+	}
+	f2 := items[2].(map[string]interface{})
+	if f2["uri"] != "" || f2["mime"] != "image/png" {
+		t.Fatalf("mime not preserved when stripping data URI: %#v", f2)
+	}
+	smallTool := got.Data[0].Content[1]
+	if smallTool["antigem_full_size"] != nil {
+		t.Fatal("small image tool should not be marked preview-cut")
+	}
+	sf := smallTool["state"].(map[string]interface{})["content"].([]interface{})[0].(map[string]interface{})
+	if sf["uri"] != smallImg {
+		t.Fatalf("small image URI should remain intact: %#v", sf)
+	}
+}

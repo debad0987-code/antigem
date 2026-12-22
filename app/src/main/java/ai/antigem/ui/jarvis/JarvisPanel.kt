@@ -125,6 +125,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                             "CLAUDE" -> L.jarvis.panel.readyRunsOnClaudeCode
                             "OPENCODE" -> L.jarvis.panel.readyRunsOnOpencode
                             "CODEX" -> L.jarvis.panel.readyRunsOnCodex
+                            "KIRO" -> L.jarvis.panel.readyRunsOnKiro
                             else -> L.jarvis.panel.noAgentPickedSettingsJarvisAgent
                         }
                     }

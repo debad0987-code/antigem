@@ -526,6 +526,11 @@ class AgyBridgeService(
                 close(t)
             }
 
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 Log.i(TAG, "Bridge monitor closed ($code)")
                 close()

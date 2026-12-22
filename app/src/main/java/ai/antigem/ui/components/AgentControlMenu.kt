@@ -4,6 +4,8 @@ package ai.antigem.ui.components
 
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
+import ai.antigem.ui.navigation.LocalWindowNavigation
+import ai.antigem.ui.settings.settingsSection
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,6 +108,7 @@ internal fun AgentControlMenu(
     content: @Composable AgentMenuScope.() -> Unit
 ) {
     val choices = LocalComposerChoices.current ?: return
+    val navigation = LocalWindowNavigation.current
     val button = ControlsButtonState(agent, indicator, status)
     SideEffect { choices.controlsButton = button }
     DisposableEffect(choices) {
@@ -162,6 +166,9 @@ internal fun AgentControlMenu(
                     choices.prompts.arrowsOn = true
                 }
             ) { choices.prompts.openList(fromCounter = false) }
+        }
+        menu.Action(L.common.settings, Icons.Outlined.Settings) {
+            navigation.settings(agent.settingsSection)
         }
     }
 }

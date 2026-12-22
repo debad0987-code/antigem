@@ -238,6 +238,8 @@ class AgyHubClient {
         chatService.streamAgentStateUpdates(cascadeId, hubUrl, stepsPage, disableRehydration, executorPage)
 
 
+    suspend fun listBackgroundTasks(id: String) = chatService.listBackgroundTasks(id)
+
     suspend fun cancelCascadeInvocation(
         cascadeId: String,
         hubUrl: String = AuthPreferences.currentHubUrl

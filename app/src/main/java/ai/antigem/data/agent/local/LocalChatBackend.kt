@@ -12,6 +12,7 @@ import ai.antigem.data.localllm.LocalLlmEngine
 import ai.antigem.data.localllm.LocalLlmModel
 import ai.antigem.data.localllm.LocalLlm
 import ai.antigem.data.localllm.LocalLlmStatus
+import ai.antigem.data.remote.AntiGemGuide
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ChatMessage
@@ -47,7 +48,7 @@ enum class LocalState(private val labelText: () -> String) {
 
 /**
  * The Local agent: plain chat with an on-device model (LiteRT-LM on the phone's GPU, see LocalLlmEngine). No tools,
- * no app context, no memory: the model reads only the user's system prompt and the chat. Chats are kept on the phone
+ * no automatic app context or memory. Explicit /antigem requests include offline guide excerpts. Chats are kept on the phone
  * (LocalChatStore). When a chat fills the model's context, older messages are summarized ("compacted") by the model
  * itself, by hand or automatically.
  *
@@ -528,12 +529,18 @@ class LocalChatBackend(
 
     private suspend fun generate(c: LocalChat, model: LocalLlmModel, s: LocalLlmStatus, settings: LocalChatSettings): Outcome {
         val (summary, visible) = c.visible()
+        val last = visible.lastOrNull()?.takeIf { it.role == "user" }
+        val input = if (last == null) visible else AntiGemGuide.question(last.content)?.let { question ->
+            // Only enrich this inference. The user's original text stays editable and compactable.
+            val guide = AntiGemGuide.local(application, question, model.context.coerceIn(600, 2600))
+            visible.dropLast(1) + last.copy(content = "Active AntiGem agent: On-device.\n$guide\n\n$question")
+        } ?: visible
         val req = LocalLlmEngine.Request(
             model = model,
             runtimePath = s.runtime.path!!,
             backend = s.backend,
             system = systemPrompt(settings, summary),
-            messages = engineMessages(visible, model),
+            messages = engineMessages(input, model),
             temperature = settings.temperature,
             topP = settings.topP,
             maxTokens = settings.maxOutput.takeIf { it > 0 },

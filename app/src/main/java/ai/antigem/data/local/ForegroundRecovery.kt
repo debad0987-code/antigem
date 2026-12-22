@@ -17,7 +17,14 @@ internal suspend fun foregroundRecovery(
         if (!eligible()) return ForegroundRecovery.NONE
         if (!listening()) return ForegroundRecovery.BRIDGE
     }
-    return when (hubStatus()) {
+    // A pooled HTTP socket can fail on wake even when the fresh TCP probe
+    // succeeded. One missing status is inconclusive. Never infer an exit from it.
+    val status = hubStatus() ?: run {
+        settle()
+        if (!eligible()) return ForegroundRecovery.NONE
+        hubStatus()
+    }
+    return when (status) {
         "stopped", "error" -> ForegroundRecovery.HUB
         else -> ForegroundRecovery.NONE
     }

@@ -132,9 +132,11 @@ fun AgentToolCallCard(
     val shellFound: List<ai.antigem.domain.model.ChatAttachment> =
         if (shellKey == null) emptyList() else shellPictures(shellKey, toolCall.command, toolCall.output)
     val shownImages = toolCall.images.ifEmpty { shellFound }
-    // a card whose step came without its detail (Antigravity): opening it reads that one step
+    // a card whose step came without its detail (Antigravity / preview-cut agents): opening it reads that full entry.
+    // Keying on ChatTails.handOvers re-requests if the card was opened while a kept tail was still handing over.
     if (isExpanded && toolCall.detailPending) {
-        LaunchedEffect(toolCall.id) { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
+        val handOvers = ai.antigem.ui.chat.ChatTails.handOvers.intValue
+        LaunchedEffect(toolCall.id, handOvers) { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
     }
     // the file or folder of a file card, shortened (relative to the chat's project, "~/…" in the home folder)
     val project = LocalChatWorkspace.current
@@ -697,7 +699,10 @@ fun AgentToolCallCard(
                     }
 
                     // a read's or an image tool's pictures are its result: first. A shell command's come after its text.
-                    if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder)
+                    val retryToolDetail: (() -> Unit)? = if (toolCall.detailPending) {
+                        { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
+                    } else null
+                    if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder, detailPending = toolCall.detailPending, onRetryDetail = retryToolDetail)
 
                     if (shownText.isEmpty() && shownImages.isNotEmpty() && !isRunning) {
                         // the pictures are the result
@@ -743,7 +748,7 @@ fun AgentToolCallCard(
                         )
                     }
 
-                    if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp))
+                    if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp), detailPending = toolCall.detailPending, onRetryDetail = retryToolDetail)
                 }
             }
         }

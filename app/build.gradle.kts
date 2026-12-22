@@ -1,5 +1,6 @@
 import ai.antigem.build.ReleaseConfig
 import ai.antigem.build.StrictJson
+import ai.antigem.guide.GuideWriter
 import com.android.build.api.variant.ResValue
 
 // The highest version_code determines the build, the bridge version and the release assets.
@@ -701,6 +702,16 @@ abstract class GenerateSettingsIndexTask : DefaultTask() {
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val englishJson: RegularFileProperty
+
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val guideNotes: RegularFileProperty
+
+    @get:Input abstract val guideVersion: Property<String>
+    @get:Input abstract val alphaChannel: Property<Boolean>
+    @get:OutputDirectory abstract val guideAssets: DirectoryProperty
+
     private class Row(val id: String, val section: String, val title: String, val hint: String?, val keywords: String, val page: String?, val jarvis: String?)
 
     private fun kotlinString(s: String) = "\"" + s
@@ -820,6 +831,11 @@ abstract class GenerateSettingsIndexTask : DefaultTask() {
         val dir = outputDir.get().asFile.resolve("ai/antigem/ui/settings/search")
         dir.mkdirs()
         dir.resolve("GeneratedSettingsIndex.kt").writeText(out.toString())
+        GuideWriter.write(
+            guideAssets.get().asFile, guideVersion.get(), alphaChannel.get(),
+            englishJson.get().asFile, guideNotes.get().asFile, sources.files,
+            list.map { GuideWriter.Row(it.section, it.page, it.title, it.hint, it.keywords) }
+        )
         logger.info("Settings search index: ${list.size} rows")
     }
 }
@@ -827,6 +843,11 @@ abstract class GenerateSettingsIndexTask : DefaultTask() {
 val generateSettingsIndex = tasks.register<GenerateSettingsIndexTask>("generateSettingsIndex") {
     sources.from(fileTree("src/main/java") { include("**/*.kt") })
     outputDir.set(layout.buildDirectory.dir("generated/settingsIndex/kotlin"))
+    englishJson.set(layout.projectDirectory.file("src/main/assets/i18n/en.json"))
+    guideNotes.set(layout.projectDirectory.file("src/main/guide/app.md"))
+    guideVersion.set("${releaseConfig.versionName} (${releaseConfig.channel}, build ${releaseConfig.versionCode})")
+    alphaChannel.set(isAlphaBuild)
+    guideAssets.set(layout.buildDirectory.dir("generated/settingsIndex/assets"))
 }
 
 // Checks version.json's version_codes against every version the file has had in git, so a release can't reuse a
@@ -942,6 +963,7 @@ androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateChangelog, GenerateChangelogTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::guideAssets)
 
         val buildType = variant.buildType ?: "release"
         variant.applicationId.set(releaseConfig.appId(buildType))

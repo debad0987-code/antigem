@@ -46,6 +46,24 @@ class TrajectoryIdleTest {
         assertFalse(final.isStreaming)
     }
 
+    @Test fun reconnectReplacesTheLoadedTailAndFinishesOnlyTheMissedReply() {
+        val engine = TrajectoryEngine(toolPreviews = true)
+        engine.ingestAgentStateUpdate(frame(false, 49998, prompt, reply("older", 1, 1),
+            prompt, reply("partial", 2, 2)), initialPage = true)
+        val before = engine.toChatMessages()
+        assertTrue(engine.isRunning)
+        val newest = frame(true, 50000, prompt, reply("finished", 5, 3)).copy(fully_idle = true)
+        repeat(2) {
+            engine.ingestAgentStateUpdate(newest, initialPage = true)
+            val messages = engine.toChatMessages()
+            assertEquals(before.takeLast(2).map { it.id }, messages.map { it.id })
+            assertEquals("finished", messages.last().content)
+            assertEquals(50002, engine.totalStepsLength)
+            assertFalse(messages.last().isStreaming)
+            assertFalse(engine.isRunning)
+        }
+    }
+
     @Test fun unchangedToolIsReusedUntilItsOutputChanges() {
         val engine = TrajectoryEngine()
         fun tool(text: String) = Step(

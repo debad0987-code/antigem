@@ -14,8 +14,12 @@
 | [1 · Appearance and type](01-appearance.md) | Awaiting phone test | Pending, uncompiled |
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
-| [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details, reader and work controls exercised on API 36. Longer cases pending |
+| [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details, reader and work controls exercised on API 36. [Tool image grouping](#2026-12-21--tool-image-grouping) passed unit tests. Phone review and longer cases pending |
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
+| [Running processes](#2026-12-21--process-count-theme-and-placement) | Android source updated | Theme, placement and dismissal awaiting phone review |
+| [Chat questions](#2026-12-21--chat-questions) | Collapsible Android panel and Codex async questions in source | Local CLI replies confirmed. Android compilation, unit tests and phone review pending |
+| [Reading voices](#2026-12-21--reading-voices) | Independent chat and Jarvis profiles, account voices and [online replay](#2026-12-21--online-replay) | 25 targeted tests passed. Back and playback need phone review |
+| [Live chat recovery](#2026-12-21--live-chat-recovery) | Debug compilation and targeted regression tests passed | Phone and peak memory review pending |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.11 source passes | 8.2–8.11 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
@@ -32,7 +36,109 @@
 
 ## Phase log
 
+### 2026-12-21 · Phase 5 · Slash search
+
+Compared the pinned Eta [model picker](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L654-L684) and [provider filtering](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/model/AgentModelPickerUiState.kt#L168-L178) (GPLv3). AntiGem keeps grouped browsing for `/` and the plugin browser. Typed searches rank skills and commands together, with exact names first. The popup returns to the top when a late agent response changes the leading match.
+
+Typing `/` at the start of a message puts the built-in `/antigem` guide above the sections. It appears once and keeps its usual question hint. A pre-existing custom command of the same name retains priority.
+
+Added ranking cases in `ComposerCommandsTest` and cases for guide placement and delayed skill selection in `ComposerOverlayTest`. Compilation, tests and phone review pending.
+
+### 2026-12-21 · Inline chat wallpaper gallery
+
+Settings → Appearance → Chat wallpaper shows Preview and Fade above the background choices and all 18 selectable scenes. The gallery adapts the labeled, selectable theme samples in Mangi-11’s [Eta AppearanceSettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt#L388-L451) (GPLv3) to one lazy list with one to three columns, individual Settings search targets and a checkmark. None remains the default. Adjusting Fade with None selected presets the built-in scenes without enabling one.
+
+The page shows a loading row during entry and waits for the Settings transition to settle before loading the catalog in the background. Thumbnail rendering uses at most two workers, a 480 px limit on the longer edge and the existing 12 MiB cache. Visible rows retain their thumbnail through cache eviction.
+
+Source only. Compilation and phone review pending. Check first and repeat opens, a quick Back during loading, scrolling and searching for a scene near the end, large text, rotation, photo picker return and separate fade values for photos and scenes.
+
+### 2026-12-21 · 8.2 · Settings search refresh
+
+Compared query and list state in the pinned [Eta model picker](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L654-L684) (GPLv3). AntiGem keeps its background index and the current query’s matches available while the index refreshes. New input searches the last successful index. A failed initial load still offers Retry.
+
+Added `SettingsSearchRefreshTest` for a server list change followed by another query in the same search. Compilation, test execution and phone review pending.
+
+### 2026-12-21 · Chat wallpaper
+
+Android chat now supports the 18 drawings from AntiGem’s `standalone` merge base `a8045999`. The drawings and photo decoder survived the Phase 1 migration. Only chat uses the new selection. The gallery keeps each scene’s sky color while Eta supplies the controls and text. After the user reported an unexpected wallpaper, the default changed to None. Missing or invalid selections leave chat plain. Explicit selections persist, including Follow light and dark mode. Legacy personal photos stay hidden until picked again.
+
+Compared the local [Mangi-11/Eta source at 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui) (GPLv3) in `AgentAppShell`, `TopBarBackdrop`, `AgentModelPicker`, `GlassBackdrop`, `AgentChatBody`, `AgentChatInputBar` and `SettingsScreen`. AntiGem draws the wallpaper inside the captured page, behind the scrolling content and before the header and composer sample it. The footer gradient, project and agent controls and taller editor keep their layout. Settings → Appearance → Chat wallpaper has a separate preview and the system photo picker.
+
+Source changes only. Compilation and phone review pending.
+
+1. Open empty, populated, floating and team chats. Scroll behind the header and composer, toggle glass, open the keyboard and rotate. Check the sidebar, terminal and other pages stay plain.
+2. With no saved selection, check that chat stays plain in both light and dark mode. Choose Follow light and dark mode, restart and switch modes, then pin a scene and repeat. Check Fade, None, large text, Settings search and Back.
+3. Cancel a photo pick, choose and replace a photo, toggle Soften the picture, switch to a scene and return to My picture. Reopen after a cold launch. Check an unreadable replacement leaves the previous photo in place.
+
+### 2026-12-21 · Phase 5 · AntiGem guide in chat
+
+The Android slash picker now offers `/antigem` at the start of a message. It uses the existing skill row and leaves the composer open for a question. This extends AntiGem's command list around the composer from [Mangi-11’s Eta AgentChatInputBar.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt) (GPLv3). The layout and motion are unchanged.
+
+`generateSettingsIndex` packages the guide, reference paths, tagged rows and common workflows. On send, the app copies public documentation through the active IDE bridge and includes a hidden path in the prompt. Cloud and On-device use excerpts. A pre-existing custom command named `antigem` retains priority.
+
+The app caches the bundled documentation and each host's verified guide path in memory until process exit. On 2026-12-21 the first test run stopped at missing generated wallpaper strings. The retry regenerated the strings and compiled successfully. All 8 `AntiGemGuideTest` and 7 `PromptExpansionTest` cases passed, including concurrent cache access and retries after cancellation. The packaged asset test and phone review remain pending for a new draft, a queued question, cancellation with attachments, follow-ups, remote paths, cloud and offline answers.
+
+### 2026-12-21 · Phase 5 · Model dropdown size and alignment
+
+Compared the popup and searchable sheet in the local checkout of [Mangi-11’s Eta AgentModelPicker.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L345-L358) (GPLv3). AntiGem keeps a single searchable dropdown. `ChatMenuHost.kt` centers it between the safe left and right edges while keeping the animation anchored to the model label. The dropdown uses at most half the app window height. Short lists, the keyboard and available space can reduce it further. Prompts retains its previous sizing and alignment.
+
+Updated `ChatMenuPositionTest.kt` with sizing and placement cases. No compilation or tests run. Phone review pending for portrait, landscape, keyboard search and short lists.
+
+### 2026-12-21 · Phase 5 · Agent settings from chat
+
+Compared the anchored effort menu in the local checkout of [Mangi-11’s Eta AgentChatInputBar.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt#L784-L816) (GPLv3). AntiGem keeps its sliders menu and dismisses it on selection. The final Settings row in `AgentControlMenu.kt` uses the same agent destinations as Settings → Agents. Antigravity cloud chats keep the shortcut even when no other controls apply. On-device keeps its quick adjustment sheet under Chat settings.
+
+Source only. Compilation and phone review pending. Check all six destinations, Back to the same draft in both windows, and the separate On-device Chat settings sheet.
+
 Append a dated entry for each phase and retest. Keep earlier results. Update the table and next action whenever work pauses or the status changes.
+
+### 2026-12-21 · Process count theme and placement
+
+The count now uses the same floating surface and text color as the chat controls. It follows [Eta’s floating button](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L911-L960) with AntiGem’s static count and 48 dp target. The process list opens above the button and scrolls within that space, using the full safe window only when there is too little room for an action. Process labels replace colored dots. Added placement cases for short lists and short windows. Compilation, tests and phone review pending.
+
+### 2026-12-21 · Running process count
+
+Android chat shares the floating jump row with a static process count. Adapted the 40 dp control and footer clearance from [Mangi-11/Eta, AgentChatBody.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L911-L960) (GPL-3.0). AntiGem uses a 48 dp touch target, a contrasting count over the theme success color, and an anchored process list without motion. The existing jump button keeps its configured position and behavior. The count disappears when no confirmed jobs remain visible. The list leaves the feed, project controls and taller editor in place.
+
+The backend regression tests preceded this UI change. UI compilation and phone review are pending. Check chat switching, right-aligned jump controls, TalkBack, Stop scope, and the last command finishing while the list is open.
+
+### 2026-12-21 · Chat questions
+
+Compared Mangi-11’s pinned Eta [AgentWorkProcess.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentWorkProcess.kt#L498-L545), [AgentChatQueueStrip.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatQueueStrip.kt#L80-L180), AgentChatBody.kt and AgentChatInputBar.kt (GPLv3). AntiGem reuses its work chevron and transitions in the docked question header. The entire heading toggles the body. Close remains a separate action. The page, selections and typed answers stay in memory while collapsed. The editor and agent controls stay in place.
+
+Local Codex CLI 0.177.3 sent structured questions in async agent messages, including an options list and a free response. The CLI accepted answers during a turn and after completion. Full history retained the structured fields. A late steer returned `-32600` with “no active turn to steer”. Android keeps the text in chat, offers the panel while Codex continues, and uses a follow-up when the turn has ended. Skip and Close dismiss async questions for this session. Blocking requests retain their existing reply path.
+
+Added transcript and answer formatting cases. Android compilation, unit tests and phone review remain pending. Check collapse while typing, scrolling back through chat, reopening on page two, submitting during and after work, approval priority, a chat switch, TalkBack and a narrow screen with the keyboard open.
+
+### 2026-12-21 · Online replay
+
+The phone trial found a wait after a long paragraph and another loading indicator when returning to earlier audio. Compared the download and playback queues in Mangi-11’s pinned Eta [SpeechPlaybackController.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/agent/voice/tts/SpeechPlaybackController.kt) and the reply action in [SpeechControls.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/SpeechControls.kt#L838) (GPLv3). AntiGem keeps one block ahead and uses elapsed playback when duration is unavailable. Ready audio skips the loading state. Online reading stays open at the end for replay, with all successful blocks available until Stop or a replacement session. Audio beyond 8 MiB uses an unlinked private temporary file.
+
+On December 21 all 25 targeted debug unit tests passed without skips. They covered early prefetch, missing durations, shared downloads, replay, Stop while paused or fetching, invalidating memory and temporary file handles, provider requests and reply controls. Stop immediately releases the cache. Following [Eta’s playback host](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/SpeechControls.kt#L802-L820), closing the last chat host also ends the session. AntiGem shares one player across the main and floating windows.
+
+The reader Back handler was restored after the test build compiled the app. Back dismisses an open speed menu first, then collapses the reader like the down arrow. Both playback and replay data survive collapse. This UI path still needs a phone check along with a slow provider, jumping back several blocks, Play after completion and Stop.
+
+### 2026-12-21 · Reading voices
+
+Compared Mangi-11’s pinned Eta [SpeechAccountVoiceSheet.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/voice/SpeechAccountVoiceSheet.kt), [SpeechTtsProviderFields.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/voice/SpeechTtsProviderFields.kt), [ChatMessageItem.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ChatMessageItem.kt#L925) and AgentChatBody.kt (GPLv3). AntiGem keeps the reply action, manual playback, Android range highlighting and full-screen reader. Online audio highlights the playing block. The Settings sheet uses the shared Settings surface and searchable voice names and IDs. Jarvis keeps its quiet mode, delivery controls and device fallback. Chat & navigation → Read aloud has its own provider selection, keys and voice preferences.
+
+Android debug compilation succeeded on December 21. All 18 targeted unit tests passed with no skips (3 OnlineReader, 6 SpeechApi, 6 SpeechChunks and 3 ReplyControls). Live services and phone playback remain untested. Check new and upgraded profiles, key copy and removal, account pagination, custom JSON, a failed test, stopping during a request, pause and seek during prefetch, audio focus loss, narrow screens, large type, RTL and TalkBack. Review billing with a short sample before trying a long reply.
+
+### 2026-12-21 · Tool image grouping
+
+For [#415](https://github.com/antigem/antigem/issues/415), compared the work grouping rule in Mangi-11’s [Eta AgentChatBody.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L1074-L1077) (GPLv3). AntiGem now folds tool attachments with the surrounding work while keeping generated images, direct image outputs, decisions and notices visible. This applies to every agent using the Android chat feed.
+
+Android debug compilation succeeded on December 21. All three `StepGroupsTest` cases passed with no skips. Phone review remains pending. With Fold after set to 2, check that alternating thoughts and screenshots collapse into one pill and that opening the pill and tool card reveals the screenshot.
+
+### 2026-12-21 · Live chat recovery
+
+Automated follow-up on December 21. The Android debug unit test run passed 154 cases, including all eight AGY recovery cases. Two OpenCode tests skipped missing recordings. Three self-contained Codex transcript tests passed and nine requiring absent recordings were excluded. Go tests for the hub, Claude, Codex, DeepSeek Harness and OpenCode passed 117 cases with the live Codex voice test skipped. The phone scenarios and memory measurements below remain open.
+
+Local 3.0.0-beta.1 follow-up. A chat returning after at least 15 seconds in the background requests a fresh page if recent progress is missing. A successful send without a prompt echo or running state gets one read refresh after 10 seconds. Stop and queue actions retain the Phase 5 behavior below. Test an Android task switch lasting two minutes, a new chat with both subscriptions stalled and a local hub exit while replying. Include a manual server stop and confirm it stays stopped. Source changes only.
+
+Compared [Eta’s AgentChatInputBar.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt#L511-L575) and AgentChatBody.kt (GPLv3) with [Phase 5](05-composer.md). AntiGem keeps its taller editor and separate Stop action. The existing banner announces recovery of the open Antigravity chat. The composer keeps drafts and the queue waits for a fresh page before sending. The last confirmed turn stays visible through a temporary disconnect.
+
+Source tests added. Compilation and phone review remain pending. Check a silent build, a connection cut while tools run, a reply completed offline, Stop, switching chats during backoff and an older page open during recovery. Compare peak memory and loaded step ranges on a long chat.
 
 ### 2026-12-20 · Shared chat previews and remote reconnects
 

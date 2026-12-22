@@ -59,6 +59,15 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     fun byId(id: String): SettingsIndexEntry? {
         items.firstOrNull { it.e.id == id }?.let { return it.e }
+        if (id.startsWith("JARVIS_ENGINE/jarvis.settings.")) {
+            val row = when (id.substringAfter('/')) {
+                "jarvis.settings.languageOptionalEGEnUs", "jarvis.settings.languageCodeEGEnUs" -> "common.language"
+                "jarvis.settings.voiceNameEGEnUs", "jarvis.settings.voiceDefaultAlloy" -> "common.voice"
+                "jarvis.settings.modelDefaultTts1" -> "speech.model"
+                else -> null
+            }
+            if (row != null) return byId("JARVIS_ENGINE/$row")
+        }
         if (id == "PILL_OVERVIEW/settings.switcherOverviewSettings.openItWith" ||
             id == "FLOATING_PILLS/settings.switcherOverviewSettings.openItWith")
             return byId("PILL_OVERVIEW/settings.switcherOverviewSettings.pageOverview")

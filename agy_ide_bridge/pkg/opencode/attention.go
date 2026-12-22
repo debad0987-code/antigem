@@ -26,11 +26,22 @@ func (m *Manager) watchEvents(address, password string, exited <-chan struct{}) 
 	backoff := time.Second
 	for {
 		connected := m.readEvents(address, password, exited, final)
+		m.mu.Lock()
+		if m.exited == exited {
+			m.toolNames = nil
+			m.commands.Disconnect(false)
+		}
+		m.mu.Unlock()
 		if connected {
 			backoff = time.Second
 		}
 		select {
 		case <-exited:
+			m.mu.Lock()
+			if m.exited == exited {
+				m.commands.Disconnect(true)
+			}
+			m.mu.Unlock()
 			return
 		case <-time.After(backoff):
 		}
@@ -73,7 +84,7 @@ func (m *Manager) readEvents(address, password string, exited <-chan struct{}, f
 		switch {
 		case len(line) == 0:
 			if data.Len() > 0 {
-				m.attnEvent(data.Bytes(), final)
+				m.attnEvent(data.Bytes(), final, exited)
 				data.Reset()
 			}
 		case bytes.HasPrefix(line, []byte("data:")):
@@ -89,7 +100,7 @@ func (m *Manager) readEvents(address, password string, exited <-chan struct{}, f
 }
 
 // attnEvent reads one event. Only the few event types below are decoded past their type.
-func (m *Manager) attnEvent(raw []byte, final map[string]string) {
+func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan struct{}) {
 	var e struct {
 		Type string          `json:"type"`
 		Data json.RawMessage `json:"data"`
@@ -97,9 +108,30 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string) {
 	if json.Unmarshal(raw, &e) != nil {
 		return
 	}
+	// Results can contain megabytes of output. Only decode their routing fields.
+	switch e.Type {
+	case "session.tool.success", "session.tool.failed", "session.synthetic":
+		var result struct {
+			Session string `json:"sessionID"`
+			ID      string `json:"id"`
+			Meta    struct {
+				Source  string `json:"source"`
+				ShellID string `json:"shellID"`
+				Status  string `json:"status"`
+			} `json:"metadata"`
+		}
+		if json.Unmarshal(e.Data, &result) == nil {
+			m.mu.Lock()
+			if m.exited == exited {
+				m.commandResult(result.Session, e.Type, result.ID, result.Meta.Source, result.Meta.ShellID, result.Meta.Status)
+			}
+			m.mu.Unlock()
+		}
+		return
+	}
 	switch e.Type {
 	case "session.execution.started", "session.execution.succeeded", "session.execution.failed",
-		"session.execution.interrupted", "session.idle", "session.tool.called", "session.text.ended",
+		"session.execution.interrupted", "session.idle", "session.tool.input.started", "session.tool.called", "session.text.ended",
 		"permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled":
 	default:
 		return
@@ -113,6 +145,14 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string) {
 	if sid == "" && form != nil {
 		sid = str(form, "sessionID")
 	}
+	// Ignore late frames from a previous server after restart.
+	m.mu.Lock()
+	if m.exited != exited {
+		m.mu.Unlock()
+		return
+	}
+	m.commandEvent(sid, e.Type, d)
+	m.mu.Unlock()
 	a := attention.Default()
 	switch e.Type {
 	case "session.execution.started":

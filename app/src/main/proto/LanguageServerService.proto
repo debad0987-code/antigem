@@ -4,7 +4,7 @@ package exa.language_server_pb;
 
 // Filtered subset for Android app compilation
 
-// Service: LanguageServerService (83 Methods)
+// Service: LanguageServerService (84 Methods)
 service LanguageServerService {
   rpc Heartbeat (HeartbeatRequest) returns (HeartbeatResponse);
   rpc GetRemoteControlInfo (GetRemoteControlInfoRequest) returns (GetRemoteControlInfoResponse);
@@ -55,6 +55,7 @@ service LanguageServerService {
   rpc SendTerminalInput (SendTerminalInputRequest) returns (SendTerminalInputResponse);
   rpc CloseTerminal (CloseTerminalRequest) returns (CloseTerminalResponse);
   rpc ListTerminals (ListTerminalsRequest) returns (ListTerminalsResponse);
+  rpc ListBackgroundTasks (ListBackgroundTasksRequest) returns (ListBackgroundTasksResponse);
   rpc SaveMediaAsArtifact (SaveMediaAsArtifactRequest) returns (SaveMediaAsArtifactResponse);
   rpc DeleteMediaArtifact (DeleteMediaArtifactRequest) returns (DeleteMediaArtifactResponse);
   rpc GetAllSkills (GetAllSkillsRequest) returns (GetAllSkillsResponse);
@@ -9081,6 +9082,18 @@ message ListResourceProvidersRequest {
 
 message ListResourceProvidersResponse {
   repeated ResourceProviderInfo providers = 1;
+}
+
+message ListBackgroundTasksRequest {
+}
+
+message ListBackgroundTasksResponse {
+  repeated RunningBackgroundTask tasks = 1;
+}
+
+message RunningBackgroundTask {
+  string conversation_id = 1;
+  TaskSnapshot task = 2;
 }
 
 message ListTerminalsRequest {

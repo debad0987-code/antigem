@@ -478,8 +478,14 @@ object LocalServerManager {
     }
 
     /** Called once when a chat window becomes visible, never from the background service. */
+    fun onChatVisible(context: Context) = checkLocalRecovery(context, hubOnly = false)
+
+    /** A managed AGY reported an error while a chat was in use. Never cycle the
+     * bridge or stop other agents in response to a chat failure. */
+    internal fun onLiveHubError(context: Context) = checkLocalRecovery(context, hubOnly = true)
+
     @Synchronized
-    fun onChatVisible(context: Context) {
+    private fun checkLocalRecovery(context: Context, hubOnly: Boolean) {
         if (!recoveryEnabled || AuthPreferences.isRemoteEndpoint() || activeJob?.isActive == true ||
             linkWindow != null || manuallyStopped(context)
         ) return
@@ -492,16 +498,18 @@ object LocalServerManager {
                 linkWindow == null && chrootBridgeMode == ChrootManager.isActive(app) && !manuallyStopped(app)
 
             val checkHub = !chrootBridgeMode && AgentKind.AGY in AgentPreferences.enabledSync(app)
+            if (hubOnly && !checkHub) return@submitLocal
             val action = foregroundRecovery(
                 eligible = ::stillLocal,
                 listening = { bridgeStillUp("$url/api/health") },
-                hubStatus = { if (checkHub) AgyBridgeService.instance.fetchServerStatus(url)?.status else null }
+                hubStatus = { if (checkHub) AgyBridgeService.instance.fetchServerStatus(url)?.status else "disabled" }
             )
             currentCoroutineContext().ensureActive()
             if (!stillLocal()) return@submitLocal
             when (action) {
                 ForegroundRecovery.NONE -> return@submitLocal
                 ForegroundRecovery.BRIDGE -> {
+                    if (hubOnly) return@submitLocal
                     Log.i(TAG, "Local bridge disappeared, restarting once on foreground")
                     startServerInternal(app, forceRestart = true)
                     return@submitLocal

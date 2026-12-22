@@ -138,7 +138,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
         if (messages.size > 1) {
             Action(L.local.chatUi.compact, Icons.Outlined.Compress, enabled = !streaming) { confirmCompact = true }
         }
-        Action(L.local.chatUi.settings, Icons.Outlined.Tune) { settingsSheet = true }
+        Action(L.local.chatUi.chatSettings, Icons.Outlined.Tune) { settingsSheet = true }
     }
 
     ContextDropdown(contextOpen, { contextOpen = false }) {

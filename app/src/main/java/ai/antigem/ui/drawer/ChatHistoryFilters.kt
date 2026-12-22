@@ -9,17 +9,24 @@ import ai.antigem.ui.teams.TeamsEmblemIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,28 +65,29 @@ internal fun ChatHistoryFilters(
     }
     val mono = ModernUi.monochromeFilters
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val primary = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FilterTitle(
             title, Modifier.weight(1f), primary = true,
             unread = teamsHasUnread && source != HistorySource.Teams
         ) { pick ->
             fun select(value: HistorySource) = pick { onFilter(filter.copy(source = value)) }
-            ChatMenuRow(L.drawer.chatHistoryDrawer.allChats, active = source == HistorySource.All) {
-                select(HistorySource.All)
+            FilterOption(L.drawer.chatHistoryDrawer.allChats, source == HistorySource.All, { select(HistorySource.All) }) {
+                Icon(Icons.Outlined.Forum, null, Modifier.size(20.dp), tint = if (source == HistorySource.All) primary else ink)
             }
             agents.forEach { kind ->
                 val option = HistorySource.Agent(kind)
-                AgentOption(kind.label(), source == option, { select(option) }) {
+                FilterOption(kind.label(), source == option, { select(option) }) {
                     AgentLogo(kind, Modifier.size(20.dp), monochrome = mono)
                 }
             }
             if (jarvisEnabled) {
-                AgentOption(L.common.jarvis, source == HistorySource.Jarvis, { select(HistorySource.Jarvis) }) {
+                FilterOption(L.common.jarvis, source == HistorySource.Jarvis, { select(HistorySource.Jarvis) }) {
                     JarvisBotIcon(20.dp, if (mono) ink else ai.antigem.ui.jarvis.Cyan, jarvisTint(mono))
                 }
             }
             if (teamsEnabled) {
-                AgentOption(L.common.teams, source == HistorySource.Teams, { select(HistorySource.Teams) }) {
+                FilterOption(L.common.teams, source == HistorySource.Teams, { select(HistorySource.Teams) }) {
                     TeamsEmblemIcon(20.dp, if (mono) ink else ai.antigem.ui.teams.TeamsAccent)
                 }
             }
@@ -101,14 +109,18 @@ internal fun ChatHistoryFilters(
             }
             FilterTitle(label, Modifier.weight(1f), primary = false) { pick ->
                 fun select(key: String?) = pick { onFilter(filter.copy(folder = key)) }
-                ChatMenuRow(L.common.allProjects, active = filter.folder == null) { select(null) }
+                FilterOption(L.common.allProjects, filter.folder == null, { select(null) }) {
+                    Icon(Icons.Outlined.FolderCopy, null, Modifier.size(20.dp), tint = if (filter.folder == null) primary else ink)
+                }
                 if (folders.hasGeneral || teamsEnabled) {
-                    ChatMenuRow(L.drawer.chatHistoryDrawer.general, active = filter.folder == NO_FOLDER) {
-                        select(NO_FOLDER)
+                    FilterOption(L.drawer.chatHistoryDrawer.general, filter.folder == NO_FOLDER, { select(NO_FOLDER) }) {
+                        Icon(Icons.Outlined.Public, null, Modifier.size(20.dp), tint = if (filter.folder == NO_FOLDER) primary else ink)
                     }
                 }
                 folders.menu.forEach { (key, name) ->
-                    ChatMenuRow(name, active = filter.folder == key) { select(key) }
+                    FilterOption(name, filter.folder == key, { select(key) }) {
+                        Icon(Icons.Outlined.Folder, null, Modifier.size(20.dp), tint = if (filter.folder == key) primary else ink)
+                    }
                 }
             }
         }
@@ -159,15 +171,33 @@ private fun FilterTitle(
 }
 
 @Composable
-private fun AgentOption(label: String, active: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun FilterOption(label: String, active: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val entry = LocalMenuEntry.current
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(active) { if (active) requester.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().semantics { selected = active }.clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).bringIntoViewRequester(requester)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) colors.primary.copy(alpha = .10f) else Color.Transparent)
+            .semantics { selected = active }
+            .clickable(role = Role.Button) {
+                if (entry == null || (entry.shown && !entry.accepted)) {
+                    entry?.accepted = true
+                    onClick()
+                }
+            }
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         icon()
-        Text(label, Modifier.weight(1f), fontSize = 14.sp)
-        if (active) Icon(Icons.Default.Check, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            label, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp,
+            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+            color = if (active) colors.primary else colors.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (active) Icon(Icons.Default.Check, null, Modifier.size(19.dp), tint = colors.primary)
     }
 }
 

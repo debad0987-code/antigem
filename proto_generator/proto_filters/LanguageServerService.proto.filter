@@ -84,6 +84,7 @@ CreateTerminal
 SendTerminalInput
 CloseTerminal
 ListTerminals
+ListBackgroundTasks
 RunCommand
 
 # MCP (Model Context Protocol) & Skills

@@ -36,7 +36,9 @@ internal object TransportPolicy {
         .dispatcher(Dispatcher().apply { maxRequests = 256; maxRequestsPerHost = 256 })
         .connectionPool(ConnectionPool(32, 5, MINUTES))
         .protocols(if (tls) listOf(Protocol.HTTP_2, Protocol.HTTP_1_1) else listOf(Protocol.H2_PRIOR_KNOWLEDGE))
-        .pingInterval(if (remote) 25 else 0, SECONDS)
+        // The hub socket is shared across chats and independent of the bridge
+        // monitor. Detect a dead peer even on loopback, without timing out a tool.
+        .pingInterval(if (remote) 25 else 30, SECONDS)
         .connectTimeout(15, SECONDS)
         .readTimeout(0, MILLISECONDS)
         .writeTimeout(30, SECONDS)

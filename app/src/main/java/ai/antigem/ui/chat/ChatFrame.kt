@@ -4,6 +4,7 @@ package ai.antigem.ui.chat
 
 import android.os.Build
 import android.view.RoundedCorner
+import ai.antigem.theme.chatWallpaper
 import ai.antigem.ui.components.LocalChatPage
 import ai.antigem.ui.components.LocalChatOverlays
 import ai.antigem.ui.components.hiddenWhileOffscreen
@@ -73,7 +74,7 @@ internal class ChatViewport(private val top: Dp, private val bottom: Dp, private
         val height = constraints.maxHeight
         val child = measurable.measure(Constraints.fixed(constraints.maxWidth, height + before + bottom.roundToPx()))
         layout(child.width, height) { child.place(0, -before) }
-    }.capturePage(LocalChatPage.current)
+    }.capturePage(LocalChatPage.current).chatWallpaper()
 
     @Composable
     fun emptyPageModifier(): Modifier = Modifier.fillMaxSize().then(listModifier()).padding(top = top, bottom = bottom)

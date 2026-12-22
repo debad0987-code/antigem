@@ -8,5 +8,7 @@ data class SlashCommandItem(
     val pluginName: String? = null,
     val path: String = "",
     /** What the command expects after its name (Claude's `argumentHint`); blank = it runs as is. */
-    val argumentHint: String = ""
+    val argumentHint: String = "",
+    /** Show above the sections when browsing the bare slash menu. */
+    val pinned: Boolean = false
 )

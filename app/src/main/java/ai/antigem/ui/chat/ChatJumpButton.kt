@@ -40,6 +40,7 @@ internal fun BoxScope.ChatJumpButton(
     expanded: Boolean,
     onBottomAreaTopChanged: (Float?) -> Unit,
     promptNavigation: @Composable (Modifier) -> Unit,
+    commands: @Composable (JumpButtonConfig) -> Unit = {},
     onJump: () -> Unit
 ) {
     val config by JumpButtonSetting.config.collectAsState()
@@ -67,54 +68,57 @@ internal fun BoxScope.ChatJumpButton(
             },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (shown) Box(Modifier.jumpPlacement(config)) {
-            val talkBack = LocalTalkBackOn.current
-            var dimmed by remember { mutableStateOf(false) }
-            val scrolling = listState.isScrollInProgress
-            LaunchedEffect(visible, scrolling, config, talkBack) {
-                dimmed = false
-                if (visible && !scrolling && !talkBack && config.idleDelayMs > 0 && config.idleOpacity < 1f) {
-                    delay(config.idleDelayMs)
-                    dimmed = true
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (!expanded) commands(config)
+            if (shown) Box(Modifier.jumpPlacement(config)) {
+                val talkBack = LocalTalkBackOn.current
+                var dimmed by remember { mutableStateOf(false) }
+                val scrolling = listState.isScrollInProgress
+                LaunchedEffect(visible, scrolling, config, talkBack) {
+                    dimmed = false
+                    if (visible && !scrolling && !talkBack && config.idleDelayMs > 0 && config.idleOpacity < 1f) {
+                        delay(config.idleDelayMs)
+                        dimmed = true
+                    }
                 }
-            }
-            val idle by animateFloatAsState(
-                if (dimmed) config.idleOpacity else 1f, tween(if (dimmed) 220 else 90), label = "Idle opacity"
-            )
-            val shadow = GlassShadows.Regular
-            val shadowOutsets = remember(shadow) {
-                val reach = (shadow.radius / GlassDefaults.SourceDensity).dp
-                val x = (shadow.offsetX / GlassDefaults.SourceDensity).dp
-                val y = (shadow.offsetY / GlassDefaults.SourceDensity).dp
-                LayerOutsets(
-                    left = (reach - x).coerceAtLeast(0.dp), top = (reach - y).coerceAtLeast(0.dp),
-                    right = (reach + x).coerceAtLeast(0.dp), bottom = (reach + y).coerceAtLeast(0.dp)
+                val idle by animateFloatAsState(
+                    if (dimmed) config.idleOpacity else 1f, tween(if (dimmed) 220 else 90), label = "Idle opacity"
                 )
-            }
-            val motion = Modifier.graphicsLayer {
-                alpha = opacity.value * idle
-                scaleX = scale.value
-                scaleY = scale.value
-                outsets = shadowOutsets
-            }
-            val arrow: @Composable () -> Unit = {
-                Icon(
-                    rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown), L.chat.screen.jumpToBottom,
-                    Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .85f)
-                )
-            }
-            val page = LocalChatPage.current
-            if (page != null && config.defaultOpacity == 1f) {
-                ChatCircleButton(
-                    onClick = { if (visible) onJump() }, backdrop = page,
-                    size = 40.dp, modifier = motion, content = arrow
-                )
-            } else {
-                Box(
-                    motion.size(40.dp).chatGlass(CircleShape, ChatSurface.FLOATING, config.defaultOpacity)
-                        .clickable(enabled = visible, role = Role.Button, onClick = onJump),
-                    contentAlignment = Alignment.Center
-                ) { arrow() }
+                val shadow = GlassShadows.Regular
+                val shadowOutsets = remember(shadow) {
+                    val reach = (shadow.radius / GlassDefaults.SourceDensity).dp
+                    val x = (shadow.offsetX / GlassDefaults.SourceDensity).dp
+                    val y = (shadow.offsetY / GlassDefaults.SourceDensity).dp
+                    LayerOutsets(
+                        left = (reach - x).coerceAtLeast(0.dp), top = (reach - y).coerceAtLeast(0.dp),
+                        right = (reach + x).coerceAtLeast(0.dp), bottom = (reach + y).coerceAtLeast(0.dp)
+                    )
+                }
+                val motion = Modifier.graphicsLayer {
+                    alpha = opacity.value * idle
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    outsets = shadowOutsets
+                }
+                val arrow: @Composable () -> Unit = {
+                    Icon(
+                        rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown), L.chat.screen.jumpToBottom,
+                        Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .85f)
+                    )
+                }
+                val page = LocalChatPage.current
+                if (page != null && config.defaultOpacity == 1f) {
+                    ChatCircleButton(
+                        onClick = { if (visible) onJump() }, backdrop = page,
+                        size = 40.dp, modifier = motion, content = arrow
+                    )
+                } else {
+                    Box(
+                        motion.size(40.dp).chatGlass(CircleShape, ChatSurface.FLOATING, config.defaultOpacity)
+                            .clickable(enabled = visible, role = Role.Button, onClick = onJump),
+                        contentAlignment = Alignment.Center
+                    ) { arrow() }
+                }
             }
         }
         promptNavigation(Modifier.jumpPlacement(config))

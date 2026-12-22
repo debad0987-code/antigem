@@ -304,6 +304,14 @@ class AgyChatService {
         ).map { }
     }
 
+    /** The hub lists tasks for every chat. Keep other chats out of the selected chat's state. */
+    suspend fun listBackgroundTasks(id: String): Result<List<exa.language_server_pb.TaskSnapshot>> =
+        withContext(Dispatchers.IO) {
+            providerError(false)?.let { return@withContext Result.failure(it) }
+            AgyLanguageService.ListBackgroundTasks().executeSafely(exa.language_server_pb.ListBackgroundTasksRequest())
+                .map { response -> response.tasks.mapNotNull { if (it.conversation_id == id) it.task else null } }
+        }
+
     suspend fun cancelCascadeInvocation(
         cascadeId: String,
         hubUrl: String = AuthPreferences.currentHubUrl

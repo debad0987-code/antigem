@@ -13,6 +13,10 @@ interface AgentChatBackend {
     val conversations: StateFlow<List<Conversation>>
     val currentConversation: StateFlow<Conversation?>
     val messages: StateFlow<List<ChatMessage>>
+    /** Live commands for the selected chat, independent of history and the feed window. */
+    val runningCommands: StateFlow<List<RunningCommand>> get() = noCommands
+    /** True means the request was accepted. Only an agent event or snapshot confirms exit. */
+    suspend fun killRunningCommand(command: RunningCommand): Boolean = false
     val isStreaming: StateFlow<Boolean>
     /** Only a live, interruptible reply has a token. The queue waits for idle before sending again. */
     val queueTurn: StateFlow<QueueTurn?>

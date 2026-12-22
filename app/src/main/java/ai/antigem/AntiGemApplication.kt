@@ -69,6 +69,7 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         @Suppress("DEPRECATION")
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) ai.antigem.ui.chat.ChatTails.onAppHidden()
         if (keep < 1f) {
+            ai.antigem.theme.trimThemeCardWallpapers()
             // other chats' newest parts kept in memory (their copies on disk stay)
             ai.antigem.ui.chat.ChatTails.trimMemory()
             ai.antigem.ui.components.CodeBlockCache.trim(keep)
@@ -108,6 +109,7 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         // the saved appearance, before the first screen draws
         ai.antigem.theme.ThemeManager.init(this)
         ai.antigem.theme.ModernUi.init(this)
+        ai.antigem.theme.ChatWallpaper.init(this)
         // the terminal: the app theme's colors or Termux's own black look (Settings → Terminal)
         ai.antigem.theme.ThemeTerminal.init(this)
         ai.antigem.theme.CustomFonts.init(this)

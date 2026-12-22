@@ -1,12 +1,28 @@
 package hub
 
 import (
+	"bufio"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
+
+func TestHubLogContinuesAfterOversizedRecords(t *testing.T) {
+	huge := strings.Repeat("x", 3*bufio.MaxScanTokenSize)
+	input := "start\r\n" + huge + "secret\n" + huge + "\nready\nexit"
+	var lines []string
+	drainHubLog(strings.NewReader(input), func(line string) {
+		lines = append(lines, line)
+	})
+	const skipped = "[oversized AGY log line omitted]"
+	if len(lines) != 5 || lines[0] != "start" || lines[1] != skipped ||
+		lines[2] != skipped || lines[3] != "ready" || lines[4] != "exit" {
+		t.Fatal("expected two omitted lines and all subsequent output")
+	}
+}
 
 func TestForegroundRecoveryAfterKilledChild(t *testing.T) {
 	if runtime.GOOS == "windows" || runtime.GOOS == "android" {

@@ -13,18 +13,33 @@ class ChatMenuPositionTest {
     @Test fun historyMenusLeaveTheSessionUncovered() {
         val safe = Rect(0f, 24f, 400f, 720f)
         val last = chatMenuPanel(Rect(12f, 610f, 300f, 656f), safe, IntSize(280, 480),
-            8f, Alignment.End, LayoutDirection.Ltr, besideRow = true)
+            8f, Alignment.End, LayoutDirection.Ltr, ChatMenuKind.History)
         assertEquals(Rect(20f, 122f, 300f, 602f), last)
         val first = chatMenuPanel(Rect(100f, 88f, 388f, 134f), safe, IntSize(280, 480),
-            8f, Alignment.End, LayoutDirection.Rtl, besideRow = true)
+            8f, Alignment.End, LayoutDirection.Rtl, ChatMenuKind.History)
         assertEquals(Rect(100f, 142f, 380f, 622f), first)
     }
 
-    @Test fun fullModelMenuFitsTheVisibleWindowAndTheAnchor() {
-        assertEquals(DpSize(360.dp, 600.dp), pickerMenuSize(400.dp, 800.dp, 740.dp))
-        assertEquals(DpSize(360.dp, 270.dp), pickerMenuSize(400.dp, 360.dp, 324.dp))
-        assertEquals(DpSize(480.dp, 225.dp), pickerMenuSize(900.dp, 300.dp, 260.dp))
-        assertEquals(DpSize(480.dp, 164.dp), pickerMenuSize(900.dp, 300.dp, 180.dp))
+    @Test fun onlyModelsAreCappedAtHalfTheWindowHeight() {
+        assertEquals(DpSize(360.dp, 400.dp), pickerMenuSize(ChatMenuKind.Models, 400.dp, 760.dp, 740.dp, 800.dp))
+        assertEquals(DpSize(360.dp, 570.dp), pickerMenuSize(ChatMenuKind.Prompts, 400.dp, 760.dp, 740.dp, 800.dp))
+        assertEquals(DpSize(480.dp, 180.dp), pickerMenuSize(ChatMenuKind.Models, 900.dp, 300.dp, 260.dp, 360.dp))
+    }
+
+    @Test fun modelMenuStillFitsAboveTheKeyboardAndNearTheAnchor() {
+        assertEquals(DpSize(360.dp, 270.dp), pickerMenuSize(ChatMenuKind.Models, 400.dp, 360.dp, 324.dp, 800.dp))
+        assertEquals(DpSize(480.dp, 164.dp), pickerMenuSize(ChatMenuKind.Models, 900.dp, 300.dp, 180.dp, 360.dp))
+    }
+
+    @Test fun modelMenuCentersBetweenSafeEdgesAndOpensFromTheModelLabel() {
+        val safe = Rect(56f, 24f, 892f, 394f)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val label = if (direction == LayoutDirection.Ltr) Rect(96f, 320f, 196f, 368f)
+                else Rect(740f, 320f, 840f, 368f)
+            val panel = chatMenuPanel(label, safe, IntSize(480, 200),
+                8f, Alignment.CenterHorizontally, direction, ChatMenuKind.Models)
+            assertEquals(Rect(234f, 168f, 714f, 368f), panel)
+        }
     }
 
     @Test fun moreOpensDownAndPermissionsOpenUpBesideALandscapeCutout() {

@@ -79,7 +79,8 @@ internal fun SettingsSearchScreen(
         state.recents?.second.orEmpty().mapNotNull { index?.byId(it) }.distinctBy { it.id }
     }
     var submit by remember(query) { mutableStateOf(false) }
-    var hits by remember(query, index) { mutableStateOf<List<SettingsHit>?>(if (query.isBlank()) emptyList() else null) }
+    // A new query invalidates its matches. A refreshed index can replace them in place.
+    var hits by remember(query) { mutableStateOf<List<SettingsHit>?>(if (query.isBlank()) emptyList() else null) }
     LaunchedEffect(query, index) {
         if (index != null && query.isNotBlank()) hits = withContext(Dispatchers.Default) { index.search(query) }
     }
@@ -114,8 +115,8 @@ internal fun SettingsSearchScreen(
         }
     }
     val returnFocus = remember { FocusRequester() }
-    var placed by remember(index, query) { mutableStateOf<String?>(null) }
-    var listPlaced by remember(query, index) { mutableStateOf(false) }
+    var placed by remember(query) { mutableStateOf<String?>(null) }
+    var listPlaced by remember(query) { mutableStateOf(false) }
     val talkBackToField: () -> Unit = {
         listScope.launch {
             withFrameNanos { }
@@ -162,7 +163,7 @@ internal fun SettingsSearchScreen(
     // not again when Back from a result shows the same results
     val skipCountOnce = remember { booleanArrayOf(returning) }
     if (talkBackOn) {
-        LaunchedEffect(query, index, waiting) {
+        LaunchedEffect(query, results.size, waiting) {
             if (waiting) return@LaunchedEffect
             if (skipCountOnce[0]) {
                 skipCountOnce[0] = false

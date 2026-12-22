@@ -72,7 +72,8 @@ sealed class ChatFeedItem(override val key: String, override val contentType: St
  * step is its own tile). A run of steps (no reply text between them) becomes one pill when it has at least the
  * "Fold after" number of steps (AuthPreferences.groupStepsMin, default 2). Values of 0 and 1 fold even a single step.
  * A live group folds at the same threshold as a finished one. A group the user opens stays open in that chat.
- * Steps that need the user (an approval, a question), show a picture or are system notices always stay full tiles.
+ * Screenshots and other image attachments fold with their tool. Generated images, direct image outputs,
+ * approvals, questions and system notices stay visible outside groups.
  */
 object StepGroups {
     private val startedAt = ConcurrentHashMap<String, Long>()
@@ -103,7 +104,7 @@ object StepGroups {
             is MarkdownBlock.AgentTool -> {
                 val t = block.toolCall
                 t.status != "PENDING_APPROVAL" && t.status != "AWAITING_CHOICE" &&
-                    t.images.isEmpty() && t.toolType != ToolType.ASK_CHOICE && t.toolType != ToolType.GENERATE_IMAGE &&
+                    t.toolType != ToolType.ASK_CHOICE && t.toolType != ToolType.GENERATE_IMAGE &&
                     t.toolType != ToolType.SYSTEM_NOTIFICATION && t.name != "system_notice" &&
                     !t.output.startsWith("data:image/") && !(t.output.startsWith("file://") && t.output.matches(IMAGE_FILE))
             }

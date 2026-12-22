@@ -110,7 +110,7 @@ object TeamNotifier {
         val open = PendingIntent.getActivity(app, ("team|${chat.id}").hashCode(), HomeLinks.intent(app, HomeLinks.Target.TeamChat(chat.id)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, CH_MESSAGES)
-            .setSmallIcon(R.drawable.ic_home_check)
+            .setSmallIcon(R.drawable.ic_notif_check)
             .setStyle(style)
             .setContentTitle(chat.title)
             .setContentText("${m.name}: ${text.take(120)}")
@@ -141,7 +141,7 @@ object TeamNotifier {
         val open = PendingIntent.getActivity(app, "team|summary".hashCode(), HomeLinks.intent(app, HomeLinks.Target.OpenPage(HomeLinks.Page.CHAT)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, CH_MESSAGES)
-            .setSmallIcon(R.drawable.ic_home_check)
+            .setSmallIcon(R.drawable.ic_notif_check)
             .setContentTitle(L.teams.teamNotifier.teams)
             .setContentText(L.teams.teamNotifier.foldedMoreUpdates(folded))
             .setContentIntent(open)
@@ -212,7 +212,7 @@ object TeamNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val text = listOfNotNull(heldUpdates.takeIf { it > 0 }?.let { L.teams.teamNotifier.countUpdates(it) }, heldNeeds.takeIf { it > 0 }?.let { L.teams.teamNotifier.valueNeedYou(it) }).joinToString(", ")
         val n = NotificationCompat.Builder(app, CH_MESSAGES)
-            .setSmallIcon(R.drawable.ic_home_check)
+            .setSmallIcon(R.drawable.ic_notif_check)
             .setContentTitle(L.teams.teamNotifier.whileYouWereAway)
             .setContentText(text)
             .setContentIntent(open)
@@ -256,7 +256,7 @@ object TeamNotifier {
         val open = PendingIntent.getActivity(app, "team|morning".hashCode(), HomeLinks.intent(app, HomeLinks.Target.TeamNeeds),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, CH_UPDATES)
-            .setSmallIcon(R.drawable.ic_home_check)
+            .setSmallIcon(R.drawable.ic_notif_check)
             .setContentTitle(L.teams.teamNotifier.teamsThisMorning)
             .setContentText(parts.joinToString(" · "))
             .setContentIntent(open)

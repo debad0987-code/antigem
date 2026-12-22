@@ -18,6 +18,7 @@ import ai.antigem.ui.components.ChatDropdownMenu
 import ai.antigem.ui.components.ChatMenuDivider
 import ai.antigem.ui.components.ChatMenuKind
 import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.LocalMenuEntry
 import ai.antigem.ui.components.chatAnchor
 import ai.antigem.ui.components.label
 import ai.antigem.ui.components.rememberChatAnchor
@@ -49,11 +50,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
@@ -68,8 +72,12 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
@@ -588,15 +596,21 @@ private fun DesktopHistoryFiltersBar(
         HistorySource.Teams -> L.common.teams
         is HistorySource.Agent -> source.kind.label()
     }
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val primary = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         DesktopFilterTrigger(sourceTitle, Modifier.weight(1f), primary = true) { pick ->
-            ChatMenuRow(L.drawer.chatHistoryDrawer.allChats, active = source == HistorySource.All) {
+            DesktopFilterOption(L.drawer.chatHistoryDrawer.allChats, source == HistorySource.All, {
                 pick { onFilter(filter.copy(source = HistorySource.All)) }
+            }) {
+                Icon(Icons.Outlined.Forum, null, Modifier.size(18.dp), tint = if (source == HistorySource.All) primary else ink)
             }
             agents.forEach { kind ->
                 val option = HistorySource.Agent(kind)
-                ChatMenuRow(kind.label(), active = source == option) {
+                DesktopFilterOption(kind.label(), source == option, {
                     pick { onFilter(filter.copy(source = option)) }
+                }) {
+                    AgentLogo(kind, Modifier.size(18.dp))
                 }
             }
             ChatMenuDivider()
@@ -620,21 +634,72 @@ private fun DesktopHistoryFiltersBar(
                 else -> folders.labels[key] ?: key
             }
             DesktopFilterTrigger(folderLabel, Modifier.weight(1f), primary = false) { pick ->
-                ChatMenuRow(L.common.allProjects, active = filter.folder == null) {
+                DesktopFilterOption(L.common.allProjects, filter.folder == null, {
                     pick { onFilter(filter.copy(folder = null)) }
+                }) {
+                    Icon(Icons.Outlined.FolderCopy, null, Modifier.size(18.dp), tint = if (filter.folder == null) primary else ink)
                 }
                 if (folders.hasGeneral) {
-                    ChatMenuRow(L.drawer.chatHistoryDrawer.general, active = filter.folder == NO_FOLDER) {
+                    DesktopFilterOption(L.drawer.chatHistoryDrawer.general, filter.folder == NO_FOLDER, {
                         pick { onFilter(filter.copy(folder = NO_FOLDER)) }
+                    }) {
+                        Icon(Icons.Outlined.Public, null, Modifier.size(18.dp), tint = if (filter.folder == NO_FOLDER) primary else ink)
                     }
                 }
                 folders.menu.forEach { (key, name) ->
-                    ChatMenuRow(name, active = filter.folder == key) {
+                    DesktopFilterOption(name, filter.folder == key, {
                         pick { onFilter(filter.copy(folder = key)) }
+                    }) {
+                        Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp), tint = if (filter.folder == key) primary else ink)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopFilterOption(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val entry = LocalMenuEntry.current
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(active) { if (active) requester.bringIntoView() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .bringIntoViewRequester(requester)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .semantics { selected = active }
+            .clickable(role = Role.Button) {
+                if (entry == null || (entry.shown && !entry.accepted)) {
+                    entry?.accepted = true
+                    onClick()
+                }
+            }
+            .heightIn(min = 42.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon()
+        Text(
+            label,
+            Modifier.weight(1f),
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+            color = if (active) colors.primary else colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (active) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = colors.primary)
     }
 }
 

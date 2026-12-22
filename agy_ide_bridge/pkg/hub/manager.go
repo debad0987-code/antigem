@@ -858,25 +858,15 @@ func (m *HubManager) start(recoverExited bool) error {
 	var streamWg sync.WaitGroup
 
 	// Stream stdout & stderr cleanly with [agy-hub] prefix and extract auth URLs
-	if stdoutPipe != nil {
+	for _, pipe := range []io.ReadCloser{stdoutPipe, stderrPipe} {
+		if pipe == nil {
+			continue
+		}
 		streamWg.Add(1)
-		go func() {
+		go func(r io.Reader) {
 			defer streamWg.Done()
-			scanner := bufio.NewScanner(stdoutPipe)
-			for scanner.Scan() {
-				handleLine(scanner.Text())
-			}
-		}()
-	}
-	if stderrPipe != nil {
-		streamWg.Add(1)
-		go func() {
-			defer streamWg.Done()
-			scanner := bufio.NewScanner(stderrPipe)
-			for scanner.Scan() {
-				handleLine(scanner.Text())
-			}
-		}()
+			drainHubLog(r, handleLine)
+		}(pipe)
 	}
 
 	// Supervise process exit in background
@@ -1170,6 +1160,30 @@ func terminateHubProcess(cmd *exec.Cmd, cancel context.CancelFunc, doneChan <-ch
 	// agy keeps the app's header after the hub stops (`--unpatch` restores agy's standard one by hand). Restoring
 	// it here broke the next start: the app often kills the bridge during shutdown, and a rewrite cut off half-way
 	// left agy with both headers, so the next hub accepted only agy's standard one ("missing CSRF token").
+}
+
+// Scanner stops reading permanently on a long line. The next writes can fill the
+// pipe and block the shared hub. Drain oversized records without retaining them
+// or passing partial credentials to the line-based redactors.
+func drainHubLog(r io.Reader, handleLine func(string)) {
+	reader := bufio.NewReaderSize(r, bufio.MaxScanTokenSize)
+	for {
+		line, more, err := reader.ReadLine()
+		if err != nil {
+			return
+		}
+		if !more {
+			handleLine(string(line))
+			continue
+		}
+		handleLine("[oversized AGY log line omitted]")
+		for more {
+			_, more, err = reader.ReadLine()
+			if err != nil {
+				return
+			}
+		}
+	}
 }
 
 func (m *HubManager) handleHubLine(line string) {

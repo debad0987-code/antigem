@@ -337,5 +337,97 @@ class OpenCodeTranscriptTest {
         assertEquals("msg_a1", t.promptBefore(msgs[1].id)?.id)
     }
 
+    @Test
+    fun previewOmittedOrCutToolImagesBecomePlaceholdersUntilFullMessageArrives() {
+        val t = OpenCodeTranscript("ses_img")
+        val previewMsg = obj(
+            """{
+                "id":"msg_img_1",
+                "type":"assistant",
+                "time":{"created":1000,"completed":1005},
+                "content":[
+                    {
+                        "type":"tool",
+                        "id":"call_1",
+                        "name":"execute",
+                        "antigem_full_size":42000,
+                        "state":{
+                            "status":"completed",
+                            "content":[
+                                {"type":"text","text":"screenshot taken"},
+                                {"type":"file","mime":"image/jpeg","uri":""}
+                            ]
+                        }
+                    },
+                    {
+                        "type":"tool",
+                        "id":"call_2",
+                        "name":"execute",
+                        "antigem_full_size":42000,
+                        "state":{
+                            "status":"completed",
+                            "content":[
+                                {"type":"text","text":"older bridge cut"},
+                                {"type":"file","mime":"image/jpeg","uri":"data:image/jpeg;base64,/9j/4AAQ\n⋯ 40.0 KB more ⋯\n/9k="}
+                            ]
+                        }
+                    }
+                ]
+            }"""
+        )
+        t.loadHistory(listOf(previewMsg), active = false)
+        val tools = t.toChatMessages("ses_img").single().toolCalls
+        assertEquals(2, tools.size)
+        for (tool in tools) {
+            assertTrue(tool.detailPending)
+            val img = tool.images.single()
+            assertEquals("image_2", img.name)
+            assertEquals("image/jpeg", img.mimeType)
+            assertNull(img.localUri)
+            assertNull(img.base64)
+        }
+
+        val fullMsg = obj(
+            """{
+                "id":"msg_img_1",
+                "type":"assistant",
+                "time":{"created":1000,"completed":1005},
+                "content":[
+                    {
+                        "type":"tool",
+                        "id":"call_1",
+                        "name":"execute",
+                        "state":{
+                            "status":"completed",
+                            "content":[
+                                {"type":"text","text":"screenshot taken"},
+                                {"type":"file","mime":"image/jpeg","uri":"data:image/jpeg;base64,/9j/4AAQSkZJRg=="}
+                            ]
+                        }
+                    },
+                    {
+                        "type":"tool",
+                        "id":"call_2",
+                        "name":"execute",
+                        "state":{
+                            "status":"completed",
+                            "content":[
+                                {"type":"text","text":"older bridge cut"},
+                                {"type":"file","mime":"image/jpeg","uri":"data:image/jpeg;base64,/9j/4AAQSkZJRg=="}
+                            ]
+                        }
+                    }
+                ]
+            }"""
+        )
+        assertTrue(t.applyFullMessage(fullMsg))
+        val hydrated = t.toChatMessages("ses_img").single().toolCalls
+        for (tool in hydrated) {
+            assertFalse(tool.detailPending)
+            val img = tool.images.single()
+            assertTrue(!img.localUri.isNullOrBlank() || img.base64 == "/9j/4AAQSkZJRg==")
+        }
+    }
+
     private fun obj(json: String) = OpenCodeJson.parseToJsonElement(json).jsonObject
 }

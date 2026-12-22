@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification small icons live as flat white-on-transparent PNGs in drawable-{mdpi..xxxhdpi} (never XML vectors or
+     adaptive icons, which some OEM SystemUIs such as Infinix XOS / Android 14 Go fail to inflate into a StatusBarIcon
+     and crash the app with RemoteServiceException: Bad notification ... Couldn't create icon).
+     Keep all of them explicitly so R8 / AGP resource shrinking never strips or rewrites them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notif_antigem,@drawable/ic_notif_attention,@drawable/ic_notif_jarvis,@drawable/ic_notif_check,@drawable/ic_notif_terminal,@drawable/ic_notif_task" />

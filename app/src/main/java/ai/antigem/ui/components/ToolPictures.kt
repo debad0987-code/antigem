@@ -24,16 +24,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +59,9 @@ private const val MAX_TILES = 4
 /** Thumbnails are loaded at this size (a long chat of screenshots stays smooth); the viewer loads them whole. */
 private const val THUMB_PX = 480
 
+/** How long a tile waits on a pending full-detail fetch before offering a manual retry. */
+private const val DETAIL_TIMEOUT_MS = 12_000L
+
 /**
  * A tool's pictures, drawn like pictures in a reply: one is shown whole (no cropping) up to the height a reply's
  * picture gets; several make a grid of two columns with their names, the rest behind a "+N" tile. A tap opens the
@@ -63,7 +72,9 @@ internal fun ToolPictures(
     images: List<ChatAttachment>,
     names: List<String>,
     folder: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    detailPending: Boolean = false,
+    onRetryDetail: (() -> Unit)? = null
 ) {
     if (images.isEmpty()) return
     var viewerAt by remember { mutableStateOf<Int?>(null) }
@@ -72,7 +83,7 @@ internal fun ToolPictures(
 
     Column(modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         if (images.size == 1) {
-            PictureTile(images[0], names[0], whole = true, onOpen = { single = it })
+            PictureTile(images[0], names[0], whole = true, detailPending = detailPending, onRetryDetail = onRetryDetail, onOpen = { single = it })
         } else {
             // several from one folder: the folder once, the tiles show names only
             folder?.let {
@@ -86,7 +97,7 @@ internal fun ToolPictures(
                         row.forEach { i ->
                             Column(Modifier.weight(1f)) {
                                 if (i >= 0) {
-                                    PictureTile(images[i], names[i], whole = false, onOpen = { viewerAt = i })
+                                    PictureTile(images[i], names[i], whole = false, detailPending = detailPending, onRetryDetail = onRetryDetail, onOpen = { viewerAt = i })
                                     Text(names[i], fontSize = 10.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                                 } else {
                                     MoreTile(images[shown], images.size - shown) { viewerAt = shown }
@@ -104,56 +115,135 @@ internal fun ToolPictures(
     viewerAt?.let { start -> ToolPicturesViewer(images, names, start, onDismiss = { viewerAt = null }) }
 }
 
-/** One picture: whole (a single one, like in a reply) or a cropped tile; a "not available" tile when it cannot load. */
+/** One picture: whole (a single one, like in a reply) or a cropped tile; loads while detail is pending and retries cleanly. */
 @Composable
-private fun PictureTile(image: ChatAttachment, name: String, whole: Boolean, onOpen: (String) -> Unit) {
-    var failed by remember(image.id) { mutableStateOf(false) }
+private fun PictureTile(
+    image: ChatAttachment,
+    name: String,
+    whole: Boolean,
+    detailPending: Boolean,
+    onRetryDetail: (() -> Unit)?,
+    onOpen: (String) -> Unit
+) {
+    val hasSource = remember(image.localUri, image.url, image.path, image.base64) {
+        attachmentRawUri(image, includeData = true).isNotBlank()
+    }
+    var failed by remember(image.id, image.localUri, image.url, image.path, image.base64) { mutableStateOf(false) }
+    var retryCount by remember(image.id, image.localUri, image.url, image.path, image.base64) { mutableIntStateOf(0) }
+    var timedOut by remember(image.id, detailPending, retryCount) { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (whole) 12.dp else 10.dp)
-    if (failed) {
-        UnavailableTile(name, if (whole) 72.dp else 110.dp)
+    val tileHeight = if (whole) 72.dp else 110.dp
+
+    if (detailPending && (!hasSource || failed) && !timedOut) {
+        LaunchedEffect(image.id, retryCount) {
+            delay(DETAIL_TIMEOUT_MS)
+            timedOut = true
+        }
+        LoadingPictureTile(tileHeight, shape)
         return
     }
+
+    if (!hasSource || failed) {
+        UnavailableTile(name, tileHeight, shape) {
+            timedOut = false
+            failed = false
+            retryCount++
+            if (detailPending) onRetryDetail?.invoke()
+        }
+        return
+    }
+
     val frame = Modifier
         .fillMaxWidth()
         .clip(shape)
         .border(BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)), shape)
-    if (whole) {
-        Box(frame.heightIn(min = 72.dp, max = 340.dp), contentAlignment = Alignment.Center) {
+    key(retryCount) {
+        if (whole) {
+            Box(frame.heightIn(min = 72.dp, max = 340.dp), contentAlignment = Alignment.Center) {
+                UserMessageImageItem(
+                    attachment = image,
+                    // while it is fetched or decoded: a light frame as high as the empty one was (nothing jumps)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                    contentScale = ContentScale.Fit,
+                    imageModifier = Modifier.fillMaxWidth(),
+                    onFailed = { failed = true },
+                    onImageClick = onOpen
+                )
+            }
+        } else {
             UserMessageImageItem(
                 attachment = image,
-                // while it is fetched or decoded: a light frame as high as the empty one was (nothing jumps)
-                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-                contentScale = ContentScale.Fit,
-                imageModifier = Modifier.fillMaxWidth(),
+                modifier = frame.height(110.dp),
+                sizePx = THUMB_PX,
                 onFailed = { failed = true },
-                onImageClick = onOpen
+                onImageClick = { onOpen(it) }
             )
         }
-    } else {
-        UserMessageImageItem(
-            attachment = image,
-            modifier = frame.height(110.dp),
-            sizePx = THUMB_PX,
-            onFailed = { failed = true },
-            onImageClick = { onOpen(it) }
+    }
+}
+
+@Composable
+private fun LoadingPictureTile(height: androidx.compose.ui.unit.Dp, shape: RoundedCornerShape) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(16.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            L.components.agentToolCallCard.loadingImage,
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
 @Composable
-private fun UnavailableTile(name: String, height: androidx.compose.ui.unit.Dp) {
+private fun UnavailableTile(
+    name: String,
+    height: androidx.compose.ui.unit.Dp,
+    shape: RoundedCornerShape = RoundedCornerShape(10.dp),
+    onRetry: (() -> Unit)? = null
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .then(
+                if (onRetry != null) Modifier.clickable(role = Role.Button, onClickLabel = L.common.retry, onClick = onRetry)
+                else Modifier
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Default.BrokenImage, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(6.dp))
-        Text(L.components.agentToolCallCard.pictureNotAvailable(name), fontSize = 10.5.sp, color = Color.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            L.components.agentToolCallCard.pictureNotAvailable(name),
+            fontSize = 10.5.sp,
+            color = Color.Gray,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (onRetry != null) {
+            Spacer(Modifier.size(6.dp))
+            Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(16.dp))
+        }
     }
 }
 

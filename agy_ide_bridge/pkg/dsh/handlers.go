@@ -43,6 +43,7 @@ var upgrader = websocket.Upgrader{
 //	GET  /api/dsh/models[?start=1]           every provider's models with efforts and context (needs dsh running)
 //	POST /api/dsh/cancel {"session_id"}      stop the chat's turn and its shell jobs
 //	POST /api/dsh/cancel-turn {"session_id"} stop only the chat's turn before a replacement prompt
+//	GET  /api/dsh/jobs?session_id=ID         live jobs for one chat, independent of transcript pages
 //	POST /api/dsh/kill-job {"session_id","job_id"}   stop one shell job
 //	POST /api/dsh/model {"session_id","provider","model","reasoning_effort"?}   switch one chat's model
 //	GET  /api/dsh/sessions                   chats on disk, newest first (works while dsh is stopped)
@@ -86,6 +87,20 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handleModels(w, r)
 	case (path == "/cancel" || path == "/cancel-turn") && r.Method == http.MethodPost:
 		m.handleCancel(w, r, path == "/cancel-turn")
+	case path == "/jobs" && r.Method == http.MethodGet:
+		id := r.URL.Query().Get("session_id")
+		if id == "" {
+			badRequest(w, "session_id is required")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		jobs, err := m.control(ctx, "jobs", map[string]string{"sessionId": id})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "jobs": jobs})
 	case path == "/kill-job" && r.Method == http.MethodPost:
 		m.handleKillJob(w, r)
 	case path == "/model" && r.Method == http.MethodPost:

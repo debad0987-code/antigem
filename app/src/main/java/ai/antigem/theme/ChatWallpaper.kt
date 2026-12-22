@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,24 +28,16 @@ import java.io.File
  */
 class WallpaperImage(val sharp: ImageBitmap?, val soft: ImageBitmap, val average: Color)
 
-/**
- * What shows behind the chat, the sidebar and the terminal (Settings → Themes): the theme's own wallpaper (a drawn one,
- * or a custom theme's picture), nothing, or the user's own picture.
- *
- * Pictures are kept as small files (at most 1280 px, turned upright): the user's in files/chat_wallpaper.jpg, a custom
- * theme's in files/theme_wallpapers/<theme id>.jpg. Each is drawn under a layer of the theme's background ([fade]) never
- * thinner than readability needs ([minFade]). "Soften" draws the tiny copy scaled up: a blur that costs nothing.
- *
- * Every read, write and decode is guarded: a picture that can't be read is skipped (the theme's own wallpaper or none
- * shows instead), never a crash.
- */
+/** One choice for Android chat windows. An art ID selects the drawing independently of the app palette. */
 object ChatWallpaper {
-    enum class Mode { THEME, NONE, PICTURE }
-
-    private const val KEY_MODE = "chat_wallpaper_mode"
+    const val AUTOMATIC = "automatic"
+    const val NONE = "none"
+    const val PICTURE = "picture"
+    private const val KEY_SELECTION = "chat_wallpaper_selection"
+    private const val KEY_HAS_PICTURE = "chat_wallpaper_has_picture"
+    private const val KEY_ART_FADE = "chat_wallpaper_art_fade"
     private const val KEY_FADE = "chat_wallpaper_fade"
     private const val KEY_BLUR = "chat_wallpaper_blur"
-    private const val KEY_TERMINAL = "chat_wallpaper_terminal"
     private const val FILE = "chat_wallpaper.jpg"
     private const val THEME_DIR = "theme_wallpapers"
     /** The tiny copy for the soft look: this many times smaller than the picture. */
@@ -58,15 +51,19 @@ object ChatWallpaper {
     private var appContext: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    var mode by mutableStateOf(Mode.NONE)
+    var selection by mutableStateOf(NONE)
+        private set
+    var artFade by mutableFloatStateOf(.1f)
         private set
     /** How much the theme's background covers the picture, 0..1 (raised to [minFade] when drawn). */
     var fade by mutableFloatStateOf(0.55f)
         private set
     var soften by mutableStateOf(true)
         private set
-    /** The wallpaper behind the terminal's text too (Settings → Terminal), more faded there ([terminalWallpaper]). */
-    var inTerminal by mutableStateOf(false)
+    private var loading: Job? = null
+    var hasPicture by mutableStateOf(false)
+        private set
+    var saving by mutableStateOf(false)
         private set
     /** The user's picture; null while none is set or it is loading. */
     var userImage by mutableStateOf<WallpaperImage?>(null)
@@ -75,7 +72,33 @@ object ChatWallpaper {
     private var themeImage by mutableStateOf<Pair<String, WallpaperImage>?>(null)
     private var themeImageLoading: String? = null
 
-    // The storage code stays dormant for rollback. Never open legacy pictures during startup.
+    fun init(context: Context) {
+        if (sp != null) return
+        appContext = context.applicationContext
+        val prefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
+        sp = prefs
+        // A dormant standalone photo must never reappear just because the app was updated.
+        hasPicture = prefs.getBoolean(KEY_HAS_PICTURE, false)
+        selection = prefs.getString(KEY_SELECTION, null)?.takeIf {
+            it == NONE || it == AUTOMATIC || (it == PICTURE && hasPicture) || themeHasArt(it)
+        } ?: NONE
+        artFade = prefs.getFloat(KEY_ART_FADE, .1f).coerceIn(0f, .95f)
+        fade = prefs.getFloat(KEY_FADE, .55f).coerceIn(0f, .95f)
+        soften = prefs.getBoolean(KEY_BLUR, true)
+        if (selection == PICTURE) loadUser()
+    }
+
+    val scenes by lazy { BuiltInThemes.all.filter { themeHasArt(it.id) } }
+
+    fun scene(dark: Boolean): AppTheme? {
+        val id = when (selection) {
+            NONE, PICTURE -> return null
+            AUTOMATIC -> if (dark) "nebula" else "mountain_mist"
+            else -> selection
+        }
+        return scenes.firstOrNull { it.id == id }
+    }
+
     private fun userFile(): File? = appContext?.filesDir?.let { File(it, FILE) }
     private fun themeFile(themeId: String): File? =
         appContext?.filesDir?.let { File(File(it, THEME_DIR), themeId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".jpg") }
@@ -106,15 +129,18 @@ object ChatWallpaper {
         }
     }
 
-    private suspend fun loadUser() {
+    private fun loadUser() {
+        loading?.cancel()
         val f = userFile() ?: return
-        val img = readImage(f, keepSharp = !soften)
-        if (img == null) {
-            // the file is gone or unreadable: back to the theme's own
-            if (mode == Mode.PICTURE) select(Mode.THEME)
-            return
+        loading = scope.launch {
+            val img = readImage(f, keepSharp = !soften)
+            if (img != null) {
+                userImage = img
+            } else if (userImage == null) {
+                hasPicture = false
+                select(NONE)
+            }
         }
-        userImage = img
     }
 
     private fun averageOf(b: Bitmap): Color {
@@ -139,8 +165,11 @@ object ChatWallpaper {
             try {
                 target.parentFile?.mkdirs()
                 val tmp = File(target.parentFile, target.name + ".tmp")
-                tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                tmp.renameTo(target) || run { target.delete(); tmp.renameTo(target) }
+                try {
+                    tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) } && tmp.renameTo(target)
+                } finally {
+                    tmp.delete()
+                }
             } catch (_: Throwable) {
                 false
             } finally {
@@ -149,17 +178,30 @@ object ChatWallpaper {
         }
     }
 
-    /**
-     * Uses the picture at [uri] (decoded small and upright, saved as the wallpaper file) and switches to it. False when
-     * it can't be read or saved (the wallpaper stays as it was).
-     */
-    suspend fun setPicture(context: Context, uri: Uri): Boolean {
-        val f = userFile() ?: return false
-        if (!saveFrom(context, uri, f)) return false
-        val img = readImage(f, keepSharp = !soften) ?: return false
-        userImage = img
-        select(Mode.PICTURE)
-        return true
+    /** Keep the current picture until the replacement has both decoded and been committed.
+     * The application owns this work so a picker return followed by rotation is safe. */
+    fun setPicture(uri: Uri, onError: () -> Unit) {
+        val context = appContext ?: return onError()
+        val file = userFile() ?: return onError()
+        if (saving) return
+        saving = true
+        scope.launch {
+            val pending = File(file.parentFile, file.name + ".pending")
+            try {
+                val image = if (saveFrom(context, uri, pending)) readImage(pending, !soften) else null
+                if (image == null || !withContext(Dispatchers.IO) { pending.renameTo(file) }) {
+                    onError()
+                    return@launch
+                }
+                loading?.cancel()
+                userImage = image
+                hasPicture = true
+                select(PICTURE)
+            } finally {
+                withContext(Dispatchers.IO) { pending.delete() }
+                saving = false
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ theme pictures
@@ -314,37 +356,36 @@ object ChatWallpaper {
 
     // ------------------------------------------------------------------------------------------------ settings
 
-    fun select(m: Mode) {
-        mode = m
-        sp?.edit()?.putString(KEY_MODE, m.name)?.apply()
-        if (m == Mode.PICTURE && userImage == null) scope.launch { loadUser() }
+    fun select(id: String) {
+        if (id != PICTURE) {
+            loading?.cancel()
+            userImage = null
+        }
+        selection = id
+        sp?.edit()?.putString(KEY_SELECTION, id)?.putBoolean(KEY_HAS_PICTURE, hasPicture)?.apply()
+        if (id == PICTURE && userImage == null) loadUser()
     }
 
     fun changeFade(f: Float) {
-        fade = f.coerceIn(0f, 0.95f)
-        sp?.edit()?.putFloat(KEY_FADE, fade)?.apply()
+        val value = f.coerceIn(0f, .95f)
+        if (selection == PICTURE) {
+            fade = value
+            sp?.edit()?.putFloat(KEY_FADE, value)?.apply()
+        } else {
+            artFade = value
+            sp?.edit()?.putFloat(KEY_ART_FADE, value)?.apply()
+        }
     }
 
     fun changeSoften(on: Boolean) {
         soften = on
         sp?.edit()?.putBoolean(KEY_BLUR, on)?.apply()
-        // the sharp picture is kept only while it is drawn: read again with or without it
-        if (userImage != null) scope.launch { userFile()?.let { f -> readImage(f, keepSharp = !on)?.let { userImage = it } } }
-        themeImage = null
-        themeImageLoading = null
+        if (selection == PICTURE) loadUser()
     }
-
-    fun changeInTerminal(on: Boolean) {
-        inTerminal = on
-        sp?.edit()?.putBoolean(KEY_TERMINAL, on)?.apply()
-    }
-
-    /** Whether the user's picture is set and loaded (what's drawn when the mode is [Mode.PICTURE]). */
-    val pictureReady: Boolean get() = userImage != null
 
     /**
      * The thinnest fade that keeps [text] readable on [image] under a layer of [bg]: the text against the picture's
-     * average colour mixed with the background reaches [wanted] ([TARGET_CONTRAST]; the terminal asks more), a sharp
+     * average colour mixed with the background reaches [wanted] ([TARGET_CONTRAST]), a sharp
      * picture a bit more still.
      */
     fun minFade(image: WallpaperImage?, bg: Color, text: Color, wanted: Float = TARGET_CONTRAST): Float {

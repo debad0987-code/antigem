@@ -51,7 +51,7 @@ kotlin {
             "AppViewMode.kt",
             "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt", "PeerChannels.kt",
             "LinkedServices.kt", "HostPermissions.kt", "HostPermissionsPage.kt",
-            "AgentChatBackend.kt", "ChatSessionStore.kt", "PromptText.kt",
+            "AgentChatBackend.kt", "RunningCommand.kt", "ChatSessionStore.kt", "PromptText.kt",
             "HiddenChats.kt", "PinnedChatsStore.kt", "TeamModels.kt",
             "queue/QueueFiles.kt", "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "opencode/JsonHelpers.kt", "claude/BridgeUnreachable.kt",

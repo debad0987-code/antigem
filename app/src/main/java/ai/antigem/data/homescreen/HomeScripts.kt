@@ -792,7 +792,7 @@ case "${'$'}l" in "${'$'}HOME"/.shortcuts/*) ;; *) exit 2;; esac
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val n = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_home_terminal)
+                .setSmallIcon(R.drawable.ic_notif_terminal)
                 .setContentTitle(L.homescreen.homeScripts.openNameInTheTerminal(name))
                 .setContentText(L.homescreen.homeScripts.androidDidntLetAntigemOpenBy)
                 .setContentIntent(open)
@@ -818,7 +818,7 @@ case "${'$'}l" in "${'$'}HOME"/.shortcuts/*) ;; *) exit 2;; esac
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val n = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(if (ok) R.drawable.ic_home_check else R.drawable.ic_home_task)
+                .setSmallIcon(if (ok) R.drawable.ic_notif_check else R.drawable.ic_notif_task)
                 .setContentTitle(title)
                 .setContentText(tail.lineSequence().lastOrNull { it.isNotBlank() } ?: L.homescreen.homeScripts.tapToSeeTheOutput)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(tail.ifBlank { L.homescreen.homeScripts.tapToSeeTheOutput }))

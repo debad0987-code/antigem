@@ -115,7 +115,7 @@ Optional, for a complete rebrand:
 
 | File | What it is |
 |---|---|
-| `app/src/main/res/drawable/ic_notif_antigem.xml` | the small notification icon (a white, single-color shape) |
+| `app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_notif_antigem.png` | the small notification icon (white-on-transparent PNGs; avoid XML vectors/adaptive icons so OEM SystemUIs like Infinix XOS don't reject them) |
 | `app/src/main/res/drawable/splash_prism_animated.xml` | the animated logo of the start screen |
 | `app/src/main/res/drawable/splash_wordmark.xml` | the "AntiGem" wordmark under it (Android 12+) |
 | `app/src/main/res/drawable/splash_background.xml`, `res/values/splash_colors.xml` | the start screen's background |

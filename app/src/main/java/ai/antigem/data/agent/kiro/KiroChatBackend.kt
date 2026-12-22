@@ -3,6 +3,9 @@ package ai.antigem.data.agent.kiro
 import android.app.Application
 import android.util.Log
 import ai.antigem.data.agent.AgentChatBackend
+import ai.antigem.data.agent.RunningCommand
+import ai.antigem.data.agent.RunningCommandKillScope
+import ai.antigem.data.agent.canStop
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.claude.BridgeStartup
 import ai.antigem.data.agent.claude.isBridgeUnreachable
@@ -96,6 +99,8 @@ class KiroChatBackend(
     override val currentConversation: StateFlow<Conversation?> = store.currentConversation.asStateFlow()
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     override val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
+    private val _runningCommands = MutableStateFlow<List<RunningCommand>>(emptyList())
+    override val runningCommands: StateFlow<List<RunningCommand>> = _runningCommands.asStateFlow()
     private val _conversationError = MutableStateFlow<String?>(null)
     override val conversationError: StateFlow<String?> = _conversationError.asStateFlow()
     private val _isStreaming = MutableStateFlow(false)
@@ -294,7 +299,17 @@ class KiroChatBackend(
         backendScope.launch(worker) {
             switchTo(null)
             _messages.value = emptyList()
+            _runningCommands.value = emptyList()
         }
+    }
+
+    override suspend fun killRunningCommand(command: RunningCommand): Boolean = withContext(worker) {
+        val id = command.conversationId
+        val turn = command.turnId ?: return@withContext false
+        if (!canStop(command, RunningCommandKillScope.TURN) || attachedId != id ||
+            store.currentConversation.value?.id != id || _queueTurn.value != QueueTurn(id, turn) ||
+            transcript.activeTurnKey != turn || command !in _runningCommands.value) return@withContext false
+        client.rpc("session/cancel", buildJsonObject { put("sessionId", id) }).isSuccess
     }
 
     override fun retryConnections() {
@@ -714,6 +729,7 @@ class KiroChatBackend(
         _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: defaultModelId()
         // The worker resets the transcript later. Never publish the new id with the old messages.
         _messages.value = emptyList()
+        _runningCommands.value = emptyList()
         store.currentConversation.value = draft ?: Conversation(
             id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id,
             workspaceUri = defaultWorkspaceUri(), agent = AgentKind.KIRO
@@ -755,6 +771,7 @@ class KiroChatBackend(
         _queuedMessages.value = emptyList()
         _contextUsage.value = null
         _messages.value = emptyList()
+        _runningCommands.value = emptyList()
         backendScope.launch(worker) {
             if (wantedId != id) return@launch
             switchTo(id)
@@ -1528,6 +1545,7 @@ class KiroChatBackend(
         val mine = pendingAll.values.filter { it.sessionId == id || it.sessionId.isBlank() }
         val awaiting = mine.mapNotNull { it.callId }.toSet()
         _messages.value = ai.antigem.ui.chat.ChatPerf.emit { transcript.toChatMessages(id, awaiting) }
+        _runningCommands.value = transcript.runningCommands(id, awaiting)
         _pendingApprovals.value = mine
         _isStreaming.value = transcript.isTurnActive || id in running
         _queueTurn.value = transcript.activeTurnKey?.takeIf { mine.isEmpty() && (id in running || transcript.isTurnActive) }

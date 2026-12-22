@@ -1,10 +1,13 @@
 package ai.antigem.data.agent.kiro
 
+import ai.antigem.data.agent.RunningCommand
+import ai.antigem.data.agent.RunningCommandKillScope
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.long
 import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.obj
 import ai.antigem.data.agent.opencode.str
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ChatAttachment
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
@@ -64,6 +67,7 @@ class KiroTranscript(var sessionId: String = "") {
         var status: String = ""
         var output: String = ""
         var isError: Boolean = false
+        var startedAt: Long = 0L
     }
 
     private val turns = mutableListOf<Turn>()
@@ -221,6 +225,7 @@ class KiroTranscript(var sessionId: String = "") {
             "tool_call_chunk", "tool_call" -> {
                 val id = update.str("toolCallId") ?: return false
                 val info = tools.getOrPut(id) { ToolInfo(id) }
+                if (info.startedAt == 0L) info.startedAt = now
                 update.str("title")?.takeIf { it.isNotBlank() }?.let { info.title = it }
                 update.str("kind")?.takeIf { it.isNotBlank() }?.let { info.kind = it }
                 if (su == "tool_call") {
@@ -361,6 +366,34 @@ class KiroTranscript(var sessionId: String = "") {
     }
 
     // ------------------------------------------------------------------ tools
+
+    /** Shell tool calls of the running turn that are still executing (not awaiting approval). */
+    fun runningCommands(conversationId: String, awaiting: Set<String>): List<RunningCommand> {
+        val turn = activeTurn ?: return emptyList()
+        if (turn.ended) return emptyList()
+        return turn.blocks.mapNotNull { block ->
+            if (block !is Block.Tool) return@mapNotNull null
+            val info = tools[block.callId] ?: return@mapNotNull null
+            if (info.callId in awaiting || !isShellInfo(info)) return@mapNotNull null
+            if (info.isError) return@mapNotNull null
+            val stillRunning = info.status.isBlank() || info.status.equals("in_progress", true) || info.status.equals("pending", true)
+            if (!stillRunning) return@mapNotNull null
+            val raw = info.rawInput
+            val title = info.title.removePrefix("Running:").trim()
+            val command = raw.str("command") ?: title.ifBlank { info.toolName.ifBlank { "shell" } }
+            RunningCommand(
+                agent = AgentKind.KIRO, conversationId = conversationId, id = safeId(info.callId),
+                command = command, startedAtMs = info.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                isBackground = false, killScope = RunningCommandKillScope.TURN, turnId = activeTurnKey,
+                toolCallId = safeId(info.callId), startTimeEstimated = info.startedAt == 0L
+            )
+        }
+    }
+
+    private fun isShellInfo(info: ToolInfo): Boolean {
+        val toolName = info.toolName.ifBlank { info.rawInput.str("__tool_name").orEmpty() }.lowercase()
+        return toolName == "shell" || info.kind.equals("execute", true)
+    }
 
     private fun toolCall(info: ToolInfo, awaiting: Set<String>, live: Boolean): ToolCall {
         val raw = info.rawInput

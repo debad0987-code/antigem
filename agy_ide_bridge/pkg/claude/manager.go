@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gemini-server/pkg/commands"
 	"gemini-server/pkg/procgroup"
 )
 
@@ -238,6 +239,7 @@ type SessionState struct {
 
 // Session is one conversation and (when spawned) its claude process.
 type Session struct {
+	commands commands.Tracker
 	ID  string
 	mgr *Manager
 
@@ -613,6 +615,9 @@ func (s *Session) trackTurnLocked(line []byte) (head liveHeader) {
 	if json.Unmarshal(line, &head) != nil {
 		return
 	}
+	if head.Parent == "" && !head.Sidechain {
+		s.commandLine(head, line)
+	}
 	s.attnLineLocked(head.Type, head.State, line)
 	switch head.Type {
 	case "command_lifecycle":
@@ -640,12 +645,16 @@ func (s *Session) recountTurnsLocked() {
 	was := s.pendingTurns > 0
 	s.pendingTurns = len(s.openCommands) + s.anonTurns
 	if busy := s.pendingTurns > 0; busy != was {
+		if !busy {
+			s.commands.EndTurn(s.ID)
+		}
 		s.attnTurnEdgeLocked(busy)
 	}
 }
 
 // resetTurnsLocked forgets all prompts (a new process, or the process is gone).
 func (s *Session) resetTurnsLocked() {
+	s.commands.Clear(s.ID)
 	s.openCommands = nil
 	s.anonTurns = 0
 	s.sawLifecycle = false

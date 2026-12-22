@@ -6,6 +6,10 @@ import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.queue.PendingMessage
 import ai.antigem.data.agent.queue.QueueTurn
 import ai.antigem.data.agent.AgentChatBackend
+import ai.antigem.data.agent.RunningCommand
+import ai.antigem.data.agent.RunningCommandKillScope
+import ai.antigem.data.agent.bridgeCommands
+import ai.antigem.data.agent.canStop
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.memory.MAX_CHAT_PAGE_BYTES
 import ai.antigem.data.memory.MemoryPageTooLarge
@@ -100,6 +104,7 @@ class OpenCodeChatBackend(
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
     private val _queueTurn = MutableStateFlow<QueueTurn?>(null)
     override val queueTurn: StateFlow<QueueTurn?> = _queueTurn.asStateFlow()
+    override val runningCommands = bridgeCommands(backendScope, client::commands)
     private val _isLoadingConversation = MutableStateFlow(false)
     override val isLoadingConversation: StateFlow<Boolean> = _isLoadingConversation.asStateFlow()
 
@@ -1166,6 +1171,16 @@ class OpenCodeChatBackend(
 
     /** Stops a chat's turn, open or not. */
     suspend fun interrupt(id: String): Result<Unit> = client.post("/session/$id/interrupt").map { }
+
+    override suspend fun killRunningCommand(command: RunningCommand): Boolean = withContext(worker) {
+        val id = command.conversationId
+        val turn = command.turnId ?: return@withContext false
+        if (!canStop(command, RunningCommandKillScope.TURN) || command.isBackground || attachedId != id ||
+            queueTurn.value != QueueTurn(id, turn) || !transcript.isLiveShell(command.toolCallId)) return@withContext false
+        if (activeTurns[id]?.startedAt?.toString() != turn || transcript.compacting ||
+            transcript.pendingPermissions.isNotEmpty() || transcript.pendingForms.isNotEmpty()) return@withContext false
+        interrupt(id).isSuccess
+    }
 
     override suspend fun interruptForQueue(turn: QueueTurn, message: PendingMessage): Boolean = withContext(worker) {
         if (attachedId != turn.chat || store.currentConversation.value?.id != turn.chat ||

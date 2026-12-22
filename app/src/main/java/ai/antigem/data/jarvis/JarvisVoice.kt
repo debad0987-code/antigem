@@ -1,14 +1,13 @@
 package ai.antigem.data.jarvis
 
+import ai.antigem.data.audio.speech.*
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,30 +21,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
-import java.io.File
-import java.util.Locale
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.sin
 import ai.antigem.i18n.L
 
 /**
  * Jarvis' voice: queues what is to be said and plays it with the device's text-to-speech or an online voice
- * (Google Cloud Text-to-Speech, or any OpenAI-compatible speech API). A failing online voice falls back to the device.
+ * from the Jarvis profile. A failing online voice falls back to the configured device voice.
  */
 object JarvisVoice {
     private const val TAG = "JarvisVoice"
     /** Longest piece handed to a voice engine at once (the device engine refuses more than about 4000). */
-    private const val CHUNK = 2500
+    private const val CHUNK = 1500
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var app: Context
@@ -72,17 +61,11 @@ object JarvisVoice {
     private var pulse: Job? = null
     @Volatile private var current: Job? = null
 
-    private val http = OkHttpClient.Builder()
-        .callTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
-
     // ---- Android TTS
     private var tts: TextToSpeech? = null
     private var ttsReady: CompletableDeferred<Boolean>? = null
     private val ttsWaiters = HashMap<String, CompletableDeferred<Unit>>()
 
-    private var player: MediaPlayer? = null
     private var focusRequest: AudioFocusRequest? = null
 
     fun init(context: Context) {
@@ -94,7 +77,16 @@ object JarvisVoice {
                 try {
                     _speaking.value = true
                     startPulse()
-                    val job = launch { playOne(u.text) }
+                    val job = launch {
+                        try {
+                            playOne(u.text)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // A disconnected Android engine must not cancel the queue consumer.
+                            _lastError.value = L.components.readAloud.ttsUnavailable
+                        }
+                    }
                     current = job
                     job.join()
                 } catch (e: Exception) {
@@ -133,7 +125,6 @@ object JarvisVoice {
         }
         current?.cancel()
         runCatching { tts?.stop() }
-        runCatching { player?.stop() }
         _speaking.value = false
         stopPulse()
     }
@@ -167,37 +158,44 @@ object JarvisVoice {
 
     private suspend fun playOne(text: String) {
         requestFocus()
+        val profiles = JarvisPreferences.voices
+        val profile = profiles.current.value
+        var online = profile.online
+        _lastError.value = null
         for (chunk in chunks(text)) {
-            val engine = JarvisPreferences.ttsEngine.value
-            val ok = when (engine) {
-                "google_cloud", "openai" -> playOnline(engine, chunk)
-                else -> false
+            if (online) {
+                try {
+                    val bytes = SpeechApi.synthesize(profiles, profile, chunk,
+                        JarvisPreferences.ttsRate.value, JarvisPreferences.ttsPitch.value)
+                    playSpeechAudio(bytes, usage = AudioAttributes.USAGE_ASSISTANT)
+                    continue
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _lastError.value = e.speechMessage()
+                    online = false
+                }
             }
-            if (!ok) speakAndroid(chunk)
+            speakAndroid(chunk)
         }
     }
 
-    /**
-     * Pieces of at most [CHUNK] characters, cut at sentence ends (a "sentence" longer than that is cut at spaces): the
-     * device engine refuses anything longer than its limit (about 4000) without any callback.
-     */
-    private fun chunks(text: String): List<String> {
-        if (text.length <= CHUNK) return listOf(text)
-        val pieces = text.split(Regex("(?<=[.!?])\\s+")).flatMap { s ->
-            if (s.length <= CHUNK) listOf(s) else s.split(' ').fold(mutableListOf(StringBuilder())) { acc, w ->
-                if (acc.last().length + w.length + 1 > CHUNK && acc.last().isNotEmpty()) acc += StringBuilder()
-                acc.last().append(w.take(CHUNK)).append(' ')
-                acc
-            }.map { it.toString() }
+    // Keep even UTF-8 text below Google's byte limit without dropping long unbroken words.
+    private fun chunks(text: String): Sequence<String> = sequence {
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + CHUNK, text.length)
+            if (end < text.length) {
+                val sentence = text.lastIndexOfAny(charArrayOf('.', '!', '?', '。', '！', '？', '।'), end - 1)
+                val space = text.lastIndexOf(' ', end)
+                if (sentence >= start + CHUNK / 2) end = sentence + 1
+                else if (space > start + CHUNK / 2) end = space
+                else if (text[end].isLowSurrogate()) end--
+            }
+            yield(text.substring(start, end).trim())
+            start = end
+            while (start < text.length && text[start].isWhitespace()) start++
         }
-        val out = ArrayList<String>()
-        val sb = StringBuilder()
-        for (s in pieces) {
-            if (sb.length + s.length > CHUNK && sb.isNotEmpty()) { out += sb.toString().trim(); sb.clear() }
-            sb.append(s).append(' ')
-        }
-        if (sb.isNotBlank()) out += sb.toString().trim()
-        return out.filter { it.isNotBlank() }
     }
 
     // ---- device voice
@@ -235,14 +233,10 @@ object JarvisVoice {
 
     private suspend fun speakAndroid(text: String) {
         val engine = ensureTts() ?: return
-        withContext(Dispatchers.Main) {
+        val device = JarvisPreferences.voices.load(VoiceProvider.DEVICE)
+        withContext(Dispatchers.IO) {
             engine.setSpeechRate(JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f))
-            engine.setPitch(JarvisPreferences.ttsPitch.value.coerceIn(0.4f, 2f))
-            val voiceName = JarvisPreferences.ttsVoice.value
-            val lang = JarvisPreferences.ttsLanguage.value
-            val chosen = if (voiceName.isNotBlank()) engine.voices?.firstOrNull { it.name == voiceName } else null
-            if (chosen != null) engine.voice = chosen
-            else if (lang.isNotBlank()) engine.language = Locale.forLanguageTag(lang)
+            engine.applyVoice(device, JarvisPreferences.ttsPitch.value.coerceIn(0.4f, 2f))
         }
         val id = "jarvis-" + System.nanoTime()
         val done = CompletableDeferred<Unit>()
@@ -272,136 +266,6 @@ object JarvisVoice {
             }
         } finally {
             synchronized(ttsWaiters) { ttsWaiters.remove(id) }
-        }
-    }
-
-    /** Voices installed on the device, for the settings screen. */
-    suspend fun deviceVoices(): List<Pair<String, String>> {
-        val engine = ensureTts() ?: return emptyList()
-        // off the main thread: asking the engine for its voices is a slow call into the TTS service (Google's engine
-        // has hundreds), and on the main thread it froze whatever was on screen (the Jarvis settings page) meanwhile
-        return withContext(Dispatchers.Default) {
-            runCatching { engine.voices.orEmpty().map { it.name to "${it.locale.displayName} · ${it.name}" } }
-                .getOrDefault(emptyList())
-                .sortedBy { it.second }
-        }
-    }
-
-    // ---- online voices
-
-    private suspend fun playOnline(engine: String, text: String): Boolean {
-        val key = JarvisPreferences.ttsApiKey.value.trim()
-        if (key.isBlank()) {
-            _lastError.value = L.jarvis.voice.noApiKeySetForThe
-            return false
-        }
-        return try {
-            val bytes = withContext(Dispatchers.IO) {
-                if (engine == "google_cloud") googleCloud(text, key) else openAiSpeech(text, key)
-            }
-            if (bytes == null || bytes.isEmpty()) return false
-            _lastError.value = null
-            playBytes(bytes)
-            true
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "online voice failed: ${e.message}")
-            _lastError.value = "Online voice failed (${e.message}); used the device voice."
-            false
-        }
-    }
-
-    private fun googleCloud(text: String, key: String): ByteArray? {
-        val lang = JarvisPreferences.ttsLanguage.value.ifBlank { "en-US" }
-        val voice = JarvisPreferences.ttsVoice.value
-        val body = JSONObject().apply {
-            put("input", JSONObject().put("text", text))
-            put("voice", JSONObject().apply {
-                put("languageCode", lang)
-                if (voice.isNotBlank()) put("name", voice)
-            })
-            put("audioConfig", JSONObject().apply {
-                put("audioEncoding", "MP3")
-                put("speakingRate", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
-                put("pitch", ((JarvisPreferences.ttsPitch.value - 1f) * 10.0).coerceIn(-20.0, 20.0))
-            })
-        }.toString()
-        val req = Request.Builder()
-            .url("https://texttospeech.googleapis.com/v1/text:synthesize?key=$key")
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(req).execute().use { resp ->
-            val s = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("HTTP ${resp.code} ${JSONObject(s.ifBlank { "{}" }).optJSONObject("error")?.optString("message").orEmpty()}")
-            val audio = JSONObject(s).optString("audioContent")
-            return if (audio.isBlank()) null else Base64.decode(audio, Base64.DEFAULT)
-        }
-    }
-
-    private fun openAiSpeech(text: String, key: String): ByteArray? {
-        val base = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
-        val body = JSONObject().apply {
-            put("model", JarvisPreferences.ttsModel.value.ifBlank { "tts-1" })
-            put("input", text)
-            put("voice", JarvisPreferences.ttsVoice.value.ifBlank { "alloy" })
-            put("speed", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
-            put("response_format", "mp3")
-        }.toString()
-        val req = Request.Builder()
-            .url("$base/audio/speech")
-            .header("Authorization", "Bearer $key")
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("HTTP ${resp.code} ${resp.body?.string().orEmpty().take(160)}")
-            return resp.body?.bytes()
-        }
-    }
-
-    private suspend fun playBytes(bytes: ByteArray) {
-        val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.mp3")
-        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
-        try {
-            suspendCancellableCoroutine<Unit> { cont ->
-                val mp = MediaPlayer()
-                player = mp
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                mp.setOnCompletionListener { runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit) }
-                // a player that stops without "completed" (audio route changed, decoder hiccup) must not leave Jarvis
-                // "speaking" forever: once it played and then stays silent for 3 s it counts as finished
-                scope.launch {
-                    var played = false
-                    var silentFor = 0
-                    var waited = 0
-                    while (cont.isActive) {
-                        delay(1000)
-                        val playing = runCatching { player === mp && mp.isPlaying }.getOrDefault(false)
-                        if (playing) { played = true; silentFor = 0 } else if (played) silentFor++ else waited++
-                        if ((played && silentFor >= 3) || (!played && (player !== mp || waited >= 20))) {
-                            runCatching { mp.release() }; if (player === mp) player = null
-                            if (cont.isActive) cont.resume(Unit)
-                        }
-                    }
-                }
-                mp.setOnErrorListener { _, _, _ -> runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit); true }
-                cont.invokeOnCancellation { runCatching { mp.stop() }; runCatching { mp.release() }; if (player === mp) player = null }
-                try {
-                    mp.setDataSource(file.absolutePath)
-                    mp.setOnPreparedListener { it.start() }
-                    mp.prepareAsync()
-                } catch (e: Exception) {
-                    runCatching { mp.release() }
-                    if (cont.isActive) cont.resume(Unit)
-                }
-            }
-        } finally {
-            file.delete()
         }
     }
 

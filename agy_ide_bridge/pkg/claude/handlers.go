@@ -62,6 +62,13 @@ var upgrader = websocket.Upgrader{
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/claude"), "/")
 	switch {
+	case path == "/commands" && r.Method == http.MethodGet:
+		id := r.URL.Query().Get("session_id")
+		if !sessionIDRe.MatchString(id) {
+			http.Error(w, "invalid session id", http.StatusBadRequest)
+			return
+		}
+		m.Session(id).commands.ServeHTTP(w, r)
 	case path == "/session":
 		m.serveSessionWS(w, r)
 	case path == "/voice":

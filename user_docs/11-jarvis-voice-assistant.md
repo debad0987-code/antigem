@@ -88,14 +88,10 @@ Every sub-page under **Settings → Jarvis** controls a specific capability:
 
 ### F. Voice output (`JARVIS_VOICE`)
 - **"Quiet mode"**: Shows answers on the card instead of speaking aloud (*"Say 'quiet mode off' to undo"*).
-- **TTS Engine**:
-  - **"This device"**: Android built-in speech synthesis. Choose from installed system voices and language.
-  - **"Google Cloud"**: High-fidelity neural voices. Requires **API key**, **Voice name** (e.g. `en-US-Neural2-F`), and **Language code**.
-  - **"OpenAI-compatible"**: Requires **API key**, **Base URL (default https://api.openai.com/v1)**, **Model (default tts-1)**, and **Voice (default alloy)**.
-- **"If the online voice fails, Jarvis falls back to this device's voice"**: Automatic fallback safeguard.
-- **"Speed"** slider (0.5x to 2.0x) and **"Pitch"** slider (0.5 to 2.0).
-- **"Test voice"** button.
-- **"Speak progress updates"**: *"Jarvis says a short line while a long step runs."*
+- **Engine** offers Android device speech, Google Cloud, OpenAI-compatible servers, Fish Audio, ElevenLabs and a custom JSON voice API. See the [voice setup guide](02-chat-and-ai-conversations.md#choosing-a-reading-voice) for account voices, IDs, language, bitrate and custom requests.
+- **Test voice** plays the sample with the selected engine. Online tests send the sample to the displayed service and can cost credits. If a test fails, you see the error. For ordinary replies, Jarvis falls back to the configured Android voice.
+- **Delivery** controls speed, pitch and spoken progress. Pitch affects Android and Google Cloud. Other services may limit speed.
+- Chat’s Play button uses its own profile in **Settings → Chat & navigation → Read aloud**. You can copy a key between matching services without linking future changes.
 
 ### G. Manager & tasks (`JARVIS_TASKS`)
 - **"When a task finishes, fails or gets stuck"**: Choose **"Jarvis decides"** (reads result and tells you the gist) or **"Just tell me"** (simple spoken announcement).
@@ -147,4 +143,4 @@ Every sub-page under **Settings → Jarvis** controls a specific capability:
 
 ### ❌ Symptom: Online voice fails or produces no sound.
 - **What to check**: Check API key and network connection for OpenAI or Google Cloud TTS.
-- **How to fix**: Open **Settings → Jarvis → Voice output**. AntiGem automatically falls back to **"This device"** voice if online TTS fails. Tap **Test voice** to verify local speech synthesis.
+- **How to fix**: Open **Settings → Jarvis → Voice output**. AntiGem automatically falls back to **"This device"** voice if online TTS fails. Tap **Test voice** to check the selected service. Choose **This device** first to test Android speech.

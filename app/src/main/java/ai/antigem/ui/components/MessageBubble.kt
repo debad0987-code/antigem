@@ -1146,7 +1146,17 @@ internal fun UserMessageImageItem(
                             }
                         },
                         onError = { _, res ->
-                            android.util.Log.e("ANTI_MEDIA", "AsyncImage: Failed for ${attachment.name}: ${res.throwable.message}")
+                            val sourceKind = when {
+                                coilData.startsWith("data:") -> "data-uri(${coilData.length} chars)"
+                                coilData.startsWith("file://") -> "file(exists=${java.io.File(coilData.removePrefix("file://")).isFile})"
+                                coilData.startsWith("http://") || coilData.startsWith("https://") -> "http"
+                                coilData.startsWith("content://") -> "content"
+                                else -> "other"
+                            }
+                            android.util.Log.e(
+                                "ANTI_MEDIA",
+                                "AsyncImage: Failed for ${attachment.name} [$sourceKind]: ${res.throwable::class.java.simpleName}: ${res.throwable.message}"
+                            )
                             load?.failedOn?.value = coilData
                         }
                     )
@@ -1171,7 +1181,7 @@ private class ImageLoadState {
 @Composable
 private fun ImageFailureWatch(load: ImageLoadState, data: Any?, onFailed: () -> Unit) {
     if (data == null || load.failedOn.value == data) {
-        LaunchedEffect(Unit) { onFailed() }
+        LaunchedEffect(data, load.failedOn.value) { onFailed() }
     }
 }
 

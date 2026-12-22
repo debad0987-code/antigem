@@ -198,6 +198,10 @@ class ClaudeTranscript {
     }
 
     val isTurnActive: Boolean get() = activeTurn?.isStreaming == true
+    internal fun isLiveShell(call: String?): Boolean = call != null && tools[call]?.let {
+        it.turn === activeTurn && it.name == "Bash" && it.status == "RUNNING"
+    } == true
+
     val activeTurnId: String? get() = activeTurn?.takeIf { it.isStreaming }?.id
 
     fun pendingFor(toolUseId: String): PendingPermission? = pending[toolUseId]

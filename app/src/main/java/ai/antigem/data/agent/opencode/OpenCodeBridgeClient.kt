@@ -110,6 +110,10 @@ private data class SimpleResponse(val success: Boolean = false, val error: Strin
 class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.instance) {
     private val jsonType = "application/json".toMediaType()
 
+    internal fun commands(chat: String) = ai.antigem.data.agent.watchBridgeCommands(
+        streamClient, url("/commands"), ai.antigem.domain.model.AgentKind.OPENCODE, chat
+    )
+
     private fun url(path: String) = AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/opencode" + path
 
     /** Cold starts of `opencode serve` can take a while on a phone. */

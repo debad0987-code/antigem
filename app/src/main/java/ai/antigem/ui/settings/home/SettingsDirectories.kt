@@ -28,11 +28,9 @@ internal fun SettingsDirectory(
     fun link(id: SettingsSection, icon: ImageVector) = SettingsRowItem(
         icon, accents[id.accentIndex], id.title, id = id.name
     ) { open(SettingsRoute.of(id)) }
-    val agents = listOf(
-        ANTIGRAVITY to AgentKind.AGY, CLAUDE to AgentKind.CLAUDE, OPENCODE to AgentKind.OPENCODE,
-        CODEX to AgentKind.CODEX, DSH to AgentKind.DSH, KIRO to AgentKind.KIRO, LOCAL to AgentKind.LOCAL
-    ).filter { access.allows(it.first) }
-    fun agentLinks() = agents.map { (id, kind) ->
+    fun agentLinks() = AgentKind.entries.mapNotNull { kind ->
+        val id = kind.settingsSection
+        if (!access.allows(id)) return@mapNotNull null
         SettingsRowItem({ AgentLogo(kind, it) }, id.title, id = id.name) { open(SettingsRoute.of(id)) }
     }
     val groups: List<Pair<String?, List<SettingsRowItem>>> = when (section) {
@@ -64,7 +62,7 @@ internal fun SettingsDirectory(
             L.settings.personal.messages to listOf(
                 link(MESSAGE_DETAILS, SettingsHomeIcons.Info), link(AGENT_STEPS, SettingsHomeIcons.Order),
                 link(CHAT_LINKS, SettingsHomeIcons.Link), link(STEM_RENDERING, SettingsHomeIcons.Math),
-                link(MESSAGE_QUEUE, SettingsHomeIcons.Clock)
+                link(READ_ALOUD, SettingsHomeIcons.Voice), link(MESSAGE_QUEUE, SettingsHomeIcons.Clock)
             ),
             L.settings.personal.layout to listOf(
                 link(CHAT_HEADER, SettingsHomeIcons.Appearance), link(AGENT_PICKER, SettingsHomeIcons.Agents), link(CHAT_SIDEBAR, SettingsHomeIcons.Sidebar),

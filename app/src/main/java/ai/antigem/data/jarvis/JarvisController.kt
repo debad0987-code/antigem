@@ -2632,7 +2632,7 @@ object JarvisController {
                 android.content.Intent(app, ai.antigem.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
             val n = androidx.core.app.NotificationCompat.Builder(app, APPROVALS_CHANNEL)
-                .setSmallIcon(ai.antigem.R.drawable.ic_jarvis_mic)
+                .setSmallIcon(ai.antigem.R.drawable.ic_notif_jarvis)
                 .setContentTitle(L.jarvis.controller.jarvisApprovals)
                 .setContentText(text)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(lines))
