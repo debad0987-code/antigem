@@ -1881,6 +1881,7 @@ private fun ChatHistoryItemRow(
                         ai.antigem.domain.model.AgentKind.CODEX -> ai.antigem.ui.components.CodexAccent
                         ai.antigem.domain.model.AgentKind.LOCAL -> ai.antigem.ui.components.LocalAccent
                         ai.antigem.domain.model.AgentKind.DSH -> ai.antigem.ui.components.DshAccent
+                        ai.antigem.domain.model.AgentKind.KIRO -> ai.antigem.ui.components.KiroAccent
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                     modifier = Modifier.size(15.dp)

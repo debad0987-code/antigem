@@ -125,6 +125,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                             "CLAUDE" -> L.jarvis.panel.readyRunsOnClaudeCode
                             "OPENCODE" -> L.jarvis.panel.readyRunsOnOpencode
                             "CODEX" -> L.jarvis.panel.readyRunsOnCodex
+                            "KIRO" -> L.jarvis.panel.readyRunsOnKiro
                             else -> L.jarvis.panel.noAgentPickedSettingsJarvisAgent
                         }
                     }
@@ -262,7 +263,7 @@ private fun TaskRow(t: JarvisTasks.Task, onOpen: () -> Unit, onStop: () -> Unit,
             Text(t.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val age = ((System.currentTimeMillis() - t.createdAt) / 60_000).let { if (it < 1) L.common.justNow else if (it < 60) "${it}m" else L.jarvis.panel.valueHValue2M(it / 60, it % 60) }
             Text(
-                listOf(t.team.takeIf { it.isNotBlank() }, when (t.agent.name) { "AGY" -> L.common.antigravity; "OPENCODE" -> "OpenCode"; "CODEX" -> L.common.codex; else -> L.common.claude }, t.state.label, age, t.note.takeIf { it.isNotBlank() && it != "Working" }).filterNotNull().joinToString(" · "),
+                listOf(t.team.takeIf { it.isNotBlank() }, when (t.agent.name) { "AGY" -> L.common.antigravity; "OPENCODE" -> "OpenCode"; "CODEX" -> L.common.codex; "KIRO" -> L.common.kiro; else -> L.common.claude }, t.state.label, age, t.note.takeIf { it.isNotBlank() && it != "Working" }).filterNotNull().joinToString(" · "),
                 color = c.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }

@@ -306,6 +306,47 @@ fun dshStatusEntry(
     }
 }
 
+fun kiroStatusEntry(
+    state: ai.antigem.data.agent.kiro.KiroState,
+    status: ai.antigem.data.agent.kiro.KiroStatus?,
+    serverRestarting: Boolean,
+    onSetup: () -> Unit,
+    onRestartServer: () -> Unit,
+    onRetry: () -> Unit
+): AgentStatusEntry {
+    val color = when (state) {
+        ai.antigem.data.agent.kiro.KiroState.READY -> SystemStatus.READY.dotColor
+        ai.antigem.data.agent.kiro.KiroState.CHECKING -> SystemStatus.STARTING.dotColor
+        ai.antigem.data.agent.kiro.KiroState.NOT_LOGGED_IN -> ClaudeStatus.SIGNED_OUT.dotColor
+        ai.antigem.data.agent.kiro.KiroState.OFFLINE, ai.antigem.data.agent.kiro.KiroState.DISABLED, ai.antigem.data.agent.kiro.KiroState.OUTDATED -> SystemStatus.OFFLINE.dotColor
+        else -> ClaudeStatus.ERROR.dotColor
+    }
+    if (serverRestarting) {
+        return AgentStatusEntry(AgentKind.KIRO, L.common.restarting, SystemStatus.STARTING.dotColor, L.agents.agentStatusUi.theLocalServerIsRestarting, pending = true)
+    }
+    fun entry(detail: String? = null, action: AgentStatusAction? = null) = AgentStatusEntry(
+        AgentKind.KIRO, state.label, color, detail, action,
+        pending = state == ai.antigem.data.agent.kiro.KiroState.CHECKING,
+        isReady = state == ai.antigem.data.agent.kiro.KiroState.READY,
+        isSignedOut = state == ai.antigem.data.agent.kiro.KiroState.NOT_LOGGED_IN
+    )
+    return when (state) {
+        ai.antigem.data.agent.kiro.KiroState.CHECKING -> entry(L.agents.agentStatusUi.startingWaitingForTheServer)
+        ai.antigem.data.agent.kiro.KiroState.READY -> entry(
+            listOfNotNull(
+                status?.version?.takeIf { it.isNotBlank() }?.let { L.agents.agentStatusUi.kiroVersion(it) },
+                status?.account?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ").ifBlank { null }
+        )
+        ai.antigem.data.agent.kiro.KiroState.NOT_INSTALLED -> entry(L.agents.agentStatusUi.kiroIsNotInstalledYet, AgentStatusAction(L.common.install, onSetup))
+        ai.antigem.data.agent.kiro.KiroState.NOT_LOGGED_IN -> entry(L.agents.agentStatusUi.signInToKiroToChat, AgentStatusAction(L.common.signIn, onSetup))
+        ai.antigem.data.agent.kiro.KiroState.DISABLED -> entry(L.agents.agentStatusUi.theServerWasStartedWithKiro, AgentStatusAction(L.common.restart, onRestartServer))
+        ai.antigem.data.agent.kiro.KiroState.OUTDATED -> entry(L.agents.agentStatusUi.thisServerHasNoKiroSupport, AgentStatusAction(L.common.restart, onRestartServer))
+        ai.antigem.data.agent.kiro.KiroState.OFFLINE -> entry(L.agents.agentStatusUi.theServerIsNotRunning, AgentStatusAction(L.common.start, onRestartServer))
+        ai.antigem.data.agent.kiro.KiroState.ERROR -> entry(status?.error, AgentStatusAction(L.common.retry, onRetry))
+    }
+}
+
 fun claudePlanLabel(raw: String): String = when (raw.lowercase()) {
     "pro" -> L.agents.agentStatusUi.pro
     "max" -> L.agents.agentStatusUi.max
@@ -454,8 +495,9 @@ fun AgentStatusIndicator(
     val openCode = entries.find { it.agent == AgentKind.OPENCODE }
     val codex = entries.find { it.agent == AgentKind.CODEX }
     val dsh = entries.find { it.agent == AgentKind.DSH }
+    val kiro = entries.find { it.agent == AgentKind.KIRO }
     // one slice per enabled agent
-    val colors = listOfNotNull(agy, claude, openCode, codex, dsh).map { it.color }
+    val colors = listOfNotNull(agy, claude, openCode, codex, dsh, kiro).map { it.color }
     Box(
         modifier = modifier
             .a11yMinTouchTarget(talkBackOn)

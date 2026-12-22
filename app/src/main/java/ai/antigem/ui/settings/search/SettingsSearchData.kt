@@ -10,6 +10,7 @@ internal object SettingsSearchData {
     private val NOT_PAGES = setOf(
         SettingsSection.MAIN, SettingsSection.TERMUX_ONLY, SettingsSection.LANGUAGE_TEXTS, SettingsSection.PET_EDIT,
         SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE,
+        SettingsSection.KIRO_PAGE,
     )
 
     /** The sub-page enums' titles and subtitles: (name, title, subtitle). */
@@ -18,6 +19,7 @@ internal object SettingsSearchData {
         SettingsSection.OPENCODE_PAGE -> ai.antigem.ui.opencode.OpenCodeSettingsPage.entries.map { Triple(it.name, it.title, it.subtitle) }
         SettingsSection.CODEX_PAGE -> ai.antigem.ui.codex.CodexSettingsPage.entries.map { Triple(it.name, it.title, it.subtitle) }
         SettingsSection.DSH_PAGE -> ai.antigem.ui.dsh.DshSettingsPage.entries.map { Triple(it.name, it.title, it.subtitle) }
+        SettingsSection.KIRO_PAGE -> ai.antigem.ui.kiro.KiroSettingsPage.entries.map { Triple(it.name, it.title, it.subtitle) }
         else -> emptyList()
     }
 
@@ -61,7 +63,7 @@ internal object SettingsSearchData {
             if (s in NOT_PAGES || !available(s)) continue
             out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false))
         }
-        for (s in listOf(SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE)) {
+        for (s in listOf(SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE, SettingsSection.KIRO_PAGE)) {
             if (!available(s)) continue
             for ((name, title, subtitle) in subPages(s)) {
                 out += SettingsIndexEntry("page:${s.name}:$name", s, name, title, subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false))

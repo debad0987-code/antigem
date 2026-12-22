@@ -9,6 +9,8 @@ plugins {
 }
 
 private val termuxAm = rootProject.file("termux-am/app/src/main")
+// `-PappId` (e.g. ai.kiro.id) has to match the host app's application ID: Android only lets the same UID send intents.
+private val appIdOverride = providers.gradleProperty("appId").orNull?.trim()?.ifEmpty { null }
 
 android {
     namespace = "com.termux.termuxam"
@@ -20,7 +22,9 @@ android {
         targetSdk = 27
         versionCode = 2
         versionName = "0.8.1"
-        buildConfigField("String", "TERMUX_PACKAGE_NAME", "\"ai.antigem\"")
+    }
+    buildTypes.configureEach {
+        buildConfigField("String", "TERMUX_PACKAGE_NAME", "\"${appIdOverride ?: "ai.antigem"}\"")
     }
     buildFeatures {
         buildConfig = true

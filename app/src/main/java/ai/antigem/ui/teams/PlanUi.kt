@@ -90,7 +90,7 @@ private fun templates(): List<Triple<String, String, TeamPlan>> {
 @Composable
 fun TeamPlanPage(vm: ChatViewModel, imported: TeamPlan?, onBack: () -> Unit, onCreated: (memberId: String?) -> Unit) {
     val enabled by vm.enabledAgents.collectAsState()
-    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
+    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it != AgentKind.KIRO && it in enabled }
     val fallback = vm.newChatAgent.value.takeIf { it in agents } ?: agents.firstOrNull() ?: AgentKind.CLAUDE
     val choices = remember { if (imported == null) templates() else emptyList() }
     var which by remember { mutableStateOf(0) }

@@ -126,6 +126,7 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                     AgentKind.OPENCODE.name -> "OpenCode"
                     AgentKind.CODEX.name -> L.common.codex
                     AgentKind.DSH.name -> L.common.deepseekHarness
+                    AgentKind.KIRO.name -> L.common.kiro
                     else -> L.jarvis.settings.notSet
                 }),
                 row(JarvisSettingsPage.PERSONALITY, I.Face, c.accentPink, L.jarvis.settings.personalityYou),
@@ -175,6 +176,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
         AgentKind.CODEX -> L.common.codex
         AgentKind.LOCAL -> L.common.onDevice
         AgentKind.DSH -> L.common.deepseekHarness
+        AgentKind.KIRO -> L.common.kiro
         null -> L.jarvis.settings.theAgent
     }
 
@@ -192,7 +194,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                 JCard(cardBg, cardBorder, "") {
                     val enabledAgents by vm.enabledAgents.collectAsState()
                     JChips(
-                        listOf(AgentKind.CLAUDE.name to L.common.claudeCode, AgentKind.AGY.name to L.common.antigravity, AgentKind.OPENCODE.name to "OpenCode", AgentKind.CODEX.name to L.common.codex, AgentKind.DSH.name to L.common.deepseekHarness),
+                        listOf(AgentKind.CLAUDE.name to L.common.claudeCode, AgentKind.AGY.name to L.common.antigravity, AgentKind.OPENCODE.name to "OpenCode", AgentKind.CODEX.name to L.common.codex, AgentKind.DSH.name to L.common.deepseekHarness, AgentKind.KIRO.name to L.common.kiro),
                         agentName
                     ) { P.agent.set(it); P.modelId.set("") }
                     if (agent == null) {
@@ -205,6 +207,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         AgentKind.OPENCODE -> vm.openCodeBackend.availableModels
                         AgentKind.CODEX -> vm.codexBackend.availableModels
                         AgentKind.DSH -> vm.dshBackend.availableModels
+                        AgentKind.KIRO -> vm.kiroBackend.availableModels
                         else -> vm.agyBackend.enabledModels
                     }).collectAsState()
                     val modelId by P.modelId.state.collectAsState()
@@ -285,12 +288,13 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 AgentKind.OPENCODE -> reloadOpenCodeMcp()
                                 AgentKind.CODEX -> reloadCodexMcp()
                                 AgentKind.DSH -> vm.dshBackend.settings.refresh()
+                                AgentKind.KIRO -> Unit
                                 else -> vm.loadMcpServers()
                             }
                         }
                         val mcpState = when (agent) {
                             AgentKind.CLAUDE -> claudeServers.firstOrNull { it.name == name }?.status
-                            AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.DSH -> null
+                            AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.DSH, AgentKind.KIRO -> null
                             else -> agyServers.firstOrNull { it.name == name }?.status
                         }
                         val mcpAdded = when (agent) {
@@ -298,6 +302,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             AgentKind.OPENCODE -> name in openCodeServers
                             AgentKind.CODEX -> name in codexServers
                             AgentKind.DSH -> dshConfig?.mcp?.any { it.name == name && !it.disabled } == true
+                            AgentKind.KIRO -> false
                             else -> agyServers.any { it.name == name }
                         }
                         SearchableSetting(
@@ -335,6 +340,8 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 } else if (agent == AgentKind.CLAUDE) {
                                     if (mcpAdded) vm.claudeConfig.loadMcp(null)
                                     else vm.claudeConfig.addMcp(ClaudeMcpAddRequest(name = name, transport = "http", url = url, headers = headers), null)
+                                } else if (agent == AgentKind.KIRO) {
+                                    Toast.makeText(context, L.jarvis.settings.addKiroMcpWithCli, Toast.LENGTH_LONG).show()
                                 } else {
                                     if (mcpAdded) vm.loadMcpServers()
                                     else vm.saveMcpServer(McpServerSpec(serverName = name, serverUrl = url, headers = headers))

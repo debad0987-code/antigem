@@ -42,7 +42,7 @@ class AgentPreferences(context: Context) {
 
         private fun key(agent: AgentKind) = "enabled_" + agent.name.lowercase()
 
-        private fun default(agent: AgentKind) = agent == AgentKind.AGY
+        private fun default(agent: AgentKind) = agent == AgentKind.AGY || agent == AgentKind.KIRO
 
         private fun read(prefs: android.content.SharedPreferences): Set<AgentKind> =
             AgentKind.entries.filter { prefs.getBoolean(key(it), default(it)) }.toSet().ifEmpty { setOf(AgentKind.AGY) }
@@ -66,6 +66,7 @@ class AgentPreferences(context: Context) {
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")
                 if (AgentKind.DSH !in enabled) append(" --no-dsh")
+                if (AgentKind.KIRO !in enabled) append(" --no-kiro")
             }
         }
     }

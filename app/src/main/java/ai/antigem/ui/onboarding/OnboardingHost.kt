@@ -86,7 +86,11 @@ fun OnboardingHost(
     var step by remember { mutableStateOf(resumeStep(context)) }
     var forward by remember { mutableStateOf(true) }
     var linux by remember { mutableStateOf(FirstSetup.linux) }
-    var agents by remember { mutableStateOf(FirstSetup.agents) }
+    var agents by remember {
+        val initial = FirstSetup.agents.ifEmpty { setOf(AgentKind.AGY, AgentKind.KIRO) }
+        if (FirstSetup.agents.isEmpty()) FirstSetup.setAgents(initial)
+        mutableStateOf(initial)
+    }
     var gemmy by remember { mutableStateOf(FirstSetup.gemmy) }
     var terminalIcon by remember { mutableStateOf(FirstSetup.terminalIcon) }
     var terminalStyle by remember { mutableStateOf(FirstSetup.terminalStyle) }
@@ -130,7 +134,7 @@ fun OnboardingHost(
         if (finishing) return
         finishing = true
         scope.launch {
-            val chosen = agents.ifEmpty { setOf(AgentKind.AGY) }
+            val chosen = agents.ifEmpty { setOf(AgentKind.AGY, AgentKind.KIRO) }
             prefs.setGemmyEnabled(gemmy)
             prefs.setHasSeenGemmyIntro(true)
             prefs.setTerminalLauncherEnabled(terminalIcon)

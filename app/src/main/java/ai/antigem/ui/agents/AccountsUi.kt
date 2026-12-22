@@ -160,9 +160,10 @@ fun AccountsButton(
     openCode: AgentStatusEntry? = null,
     codex: AgentStatusEntry? = null,
     codexEmail: String? = null,
-    dsh: AgentStatusEntry? = null
+    dsh: AgentStatusEntry? = null,
+    kiro: AgentStatusEntry? = null
 ) {
-    val entries = listOfNotNull(agy, claude, openCode, codex, dsh)
+    val entries = listOfNotNull(agy, claude, openCode, codex, dsh, kiro)
     val needsSignIn = entries.any { it.isSignedOut }
     val single = entries.singleOrNull()
     Surface(
@@ -179,6 +180,7 @@ fun AccountsButton(
                 openCode?.let { AccountAvatar(AgentKind.OPENCODE, it, null) }
                 codex?.let { AccountAvatar(AgentKind.CODEX, it, codexEmail?.firstOrNull()) }
                 dsh?.let { AccountAvatar(AgentKind.DSH, it, null) }
+                kiro?.let { AccountAvatar(AgentKind.KIRO, it, it.detail?.substringBefore(" · ")?.takeIf { d -> d.isNotBlank() && d != it.label }?.firstOrNull()) }
             }
             Spacer(Modifier.width(7.dp))
             val text = when {
@@ -188,6 +190,7 @@ fun AccountsButton(
                 single?.agent == AgentKind.OPENCODE && single.isReady -> "OpenCode"
                 single?.agent == AgentKind.CODEX && single.isReady -> codexEmail?.substringBefore('@') ?: L.common.codex
                 single?.agent == AgentKind.DSH && single.isReady -> L.common.deepseekHarness
+                single?.agent == AgentKind.KIRO && single.isReady -> L.common.kiro
                 single != null -> single.label
                 else -> L.agents.accountsUi.accounts
             }
@@ -231,7 +234,11 @@ fun AccountsDialog(
     dsh: AgentStatusEntry? = null,
     /** Version, default provider. */
     dshFacts: List<String> = emptyList(),
-    onDshSettings: () -> Unit = {}
+    onDshSettings: () -> Unit = {},
+    kiro: AgentStatusEntry? = null,
+    /** CLI version, binary. */
+    kiroFacts: List<String> = emptyList(),
+    onKiroSettings: () -> Unit = {}
 ) {
     // the agent whose Sign out was tapped: asks first
     var confirmSignOut by remember { mutableStateOf<AgentKind?>(null) }
@@ -347,6 +354,11 @@ fun AccountsDialog(
                     if (agy != null || claude != null || openCode != null || codex != null) Spacer(Modifier.height(12.dp))
                     DshAccountSection(entry, dshFacts, onDshSettings, onDismiss)
                 }
+
+                kiro?.let { entry ->
+                    if (agy != null || claude != null || openCode != null || codex != null || dsh != null) Spacer(Modifier.height(12.dp))
+                    KiroAccountSection(entry, kiroFacts, onKiroSettings, onDismiss)
+                }
             }
         }
     }
@@ -437,6 +449,28 @@ private fun DshAccountSection(entry: AgentStatusEntry, facts: List<String>, onSe
     ) {
         if (!entry.isReady) entry.action?.let {
             SectionButton(it.label, primary = AgentKind.DSH.accent()) {
+                it.onClick()
+                onDismiss()
+            }
+        }
+        SectionButton(L.common.settings, Icons.Outlined.Settings) {
+            onSettings()
+            onDismiss()
+        }
+    }
+}
+
+@Composable
+private fun KiroAccountSection(entry: AgentStatusEntry, facts: List<String>, onSettings: () -> Unit, onDismiss: () -> Unit) {
+    AccountSection(
+        entry = entry,
+        avatar = { AccountAvatar(AgentKind.KIRO, entry, null, size = 44.dp) },
+        title = AgentKind.KIRO.label(),
+        subtitle = null,
+        facts = facts
+    ) {
+        if (!entry.isReady) entry.action?.let {
+            SectionButton(it.label, primary = AgentKind.KIRO.accent()) {
                 it.onClick()
                 onDismiss()
             }

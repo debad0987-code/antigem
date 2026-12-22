@@ -306,6 +306,7 @@ object TeamCore {
         require(name.isNotEmpty()) { "A member needs a one-word name" }
         require(_members.value.none { it.name.equals(name, true) }) { "There is already a member called $name" }
         require(n.agent != AgentKind.LOCAL) { "On-device chats can't be team members" }
+        require(n.agent != AgentKind.KIRO) { "Kiro chats can't be team members yet" }
         val m = Member(
             id = "m_" + UUID.randomUUID().toString().replace("-", "").take(10), name = name, role = n.role.trim(), about = n.about.trim(),
             look = n.look, agent = n.agent.name, talk = ModelChoice(n.model.trim(), n.effort.trim()),
@@ -326,6 +327,7 @@ object TeamCore {
     /** Saves [m] (model/persona changes reach live chats on their next turn; agent changes archive old-agent sessions cleanly). */
     fun updateMember(m: Member): Result<Unit> = runCatching {
         val old = member(m.id)
+        require(m.agentKind != AgentKind.KIRO) { "Kiro chats can't be team members yet" }
         require(_members.value.none { it.id != m.id && it.name.equals(m.name, true) }) { "There is already a member called ${m.name}" }
         val agentChanged = old != null && old.agent != m.agent
         val modelChanged = old != null && (old.talk != m.talk || old.work != m.work)
@@ -393,6 +395,7 @@ object TeamCore {
         AgentKind.DSH -> ModelChoice(vm.dshBackend.selectedModelId.value, vm.dshBackend.effort.value)
         AgentKind.OPENCODE -> ModelChoice(vm.openCodeBackend.selectedModelId.value)
         AgentKind.AGY -> ModelChoice(vm.agyBackend.selectedModelId.value)
+        AgentKind.KIRO -> ModelChoice()
         AgentKind.LOCAL -> ModelChoice()
     })
 

@@ -13,7 +13,7 @@ fi
 # ==============================================================================
 # Agent Chats Backup: Antigravity (AGY), Claude Code, Codex, OpenCode
 #
-# Usage: backup_chats [--agents agy,claude,codex,opencode,dsh] [--password PASS] [output.zip | output-folder]
+# Usage: backup_chats [--agents agy,claude,codex,opencode,dsh,kiro] [--password PASS] [output.zip | output-folder]
 #   --agents    which agents (default: agy). An agent with nothing on this phone is skipped.
 #   --password  encrypt the zip with this password
 #   output      a .zip file, or a folder to save chats_backup_<time>.zip in (default: Download/Antigem/backups)
@@ -62,6 +62,7 @@ agent_label() {
         codex) echo "Codex" ;;
         opencode) echo "OpenCode" ;;
         dsh) echo "DeepSeek Harness" ;;
+        kiro) echo "Kiro" ;;
         *) echo "$1" ;;
     esac
 }
@@ -76,6 +77,8 @@ agent_paths() {
         opencode) printf '%s\n' ".local/share/opencode" ".config/opencode" ".antigem_bridge/opencode" ;;
         # chats, pictures and the app's dsh profile; its settings and keys (the bridge's config.json) and chat titles
         dsh) printf '%s\n' ".dsh" ".local/share/dsh/config.json" ".local/share/dsh/meta.json" ;;
+        # chats, settings and sign-in; the CLI itself (~/.local/share/kiro) is installed again by the app
+        kiro) echo ".kiro" ;;
     esac
 }
 
@@ -94,6 +97,7 @@ agent_excludes() {
             ".config/opencode/node_modules/*" ;;
         # dsh itself (~/.local/share/dsh/current, 1.1 GB) is installed again by the app; plugins' packages too
         dsh) printf '%s\n' ".dsh/profiles/*/node_modules/*" ".dsh/cache/*" ".dsh/*/cache/*" ".dsh/logs/*" ;;
+        kiro) printf '%s\n' ".kiro/logs/*" ".kiro/cache/*" ;;
     esac
 }
 

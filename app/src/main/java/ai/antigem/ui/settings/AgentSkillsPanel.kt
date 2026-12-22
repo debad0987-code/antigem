@@ -89,7 +89,7 @@ private fun pluginHint(agent: AgentKind, kinds: List<String>): String? {
         AgentKind.CLAUDE -> if ("claude-marketplace" in kinds) L.settings.agentSkills.thisRepositoryIsAClaudeCode else null
         AgentKind.CODEX -> if ("codex-plugin" in kinds || "claude-marketplace" in kinds) L.settings.agentSkills.thisRepositoryIsAPluginMarketplace else null
         AgentKind.AGY -> if ("agy-plugin" in kinds || "claude-plugin" in kinds || "claude-marketplace" in kinds) L.settings.agentSkills.thisRepositoryIsAPluginInstall else null
-        AgentKind.OPENCODE, AgentKind.LOCAL, AgentKind.DSH -> null
+        AgentKind.OPENCODE, AgentKind.LOCAL, AgentKind.DSH, AgentKind.KIRO -> null
     }
 }
 

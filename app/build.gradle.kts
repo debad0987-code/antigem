@@ -1,3 +1,5 @@
+import com.android.build.api.variant.ResValue
+
 // ---------------------------------------------------------------------------------------------------- version.json
 // version.json has the stable release at the top level and, for testers, a beta in "beta" (version_code, version_name
 // like 2.0.4-beta.1, changelog). Every release, beta or stable, takes the next version_code: the biggest one in the
@@ -111,6 +113,18 @@ plugins {
 val targetAbi = (findProperty("abi") as String?)?.trim()?.ifEmpty { null } ?: "arm64"
 require(targetAbi == "arm64" || targetAbi == "x86_64") { "-Pabi must be arm64 or x86_64, not $targetAbi" }
 val isX86 = targetAbi == "x86_64"
+
+// Optional app ID and label overrides (`-PappId=ai.kiro.id -PappName="AntiGem Kiro"`), used by the Kiro build.
+// The ID must be 10 bytes like com.termux so Termux packages can be rewritten for it byte for byte.
+val appIdOverride = (findProperty("appId") as String?)?.trim()?.ifEmpty { null }
+val appNameOverride = findProperty("appName") as String?
+require(appNameOverride == null || appNameOverride.isNotBlank()) { "-PappName cannot be blank" }
+require(appIdOverride == null || appIdOverride.matches(Regex("""[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+"""))) {
+    "-PappId must be an Android package ID, not $appIdOverride"
+}
+require(appIdOverride == null || appIdOverride.length == "com.termux".length) {
+    "-PappId must be a 10-byte ASCII Android package ID for Termux relocation, got '$appIdOverride'"
+}
 
 // The rooted Ubuntu chroot runs a Linux build of the bridge (~4 MB), so the normal arm64 release leaves it out and the
 // chroot one carries it: `-Pchroot=true` (AntiGem-v<version>-chroot.apk). The x86_64 APK always has it (there is one
@@ -244,6 +258,7 @@ android {
       compose = true
       aidl = false
       buildConfig = true
+      resValues = true
       shaders = false
     }
 
@@ -1149,7 +1164,13 @@ androidComponents {
         // have the length of com.termux (10): the Termux packages are rewritten for it byte for byte.
         // TEMPORARY: x86_64 debug builds stay ai.antigem while the x86_64 rootfs is made on the emulator (its backup
         // must have ai.antigem paths). Remove `&& !isX86` once that rootfs is hosted.
-        if (variant.buildType == "debug" && !isX86) variant.applicationId.set("ai.antidev")
+        val buildType = variant.buildType ?: "release"
+        variant.applicationId.set(appIdOverride ?: if (buildType == "debug" && !isX86) "ai.antidev" else "ai.antigem")
+        if (appNameOverride != null) {
+            // Escape Android resource string syntax so overrides such as "Sam's Alpha" stay literal.
+            val label = appNameOverride.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'")
+            variant.resValues.put(variant.makeResValueKey("string", "app_name"), ResValue(label, null))
+        }
 
         val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {

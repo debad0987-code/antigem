@@ -98,6 +98,11 @@ private val AGENT_OPTIONS get() = listOf(
         L.agents.setupUi.deepseeksCodingAgentAnyProviderOr
     ),
     AgentOption(
+        AgentKind.KIRO,
+        L.common.kiro,
+        L.agents.setupUi.kirosCodingAgentCliOnThisDevice
+    ),
+    AgentOption(
         AgentKind.LOCAL,
         L.common.onDevice,
         L.agents.setupUi.chatWithAModelThatRuns

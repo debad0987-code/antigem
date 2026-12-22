@@ -97,6 +97,8 @@ object JarvisTasks {
     private val codexBackends = ConcurrentHashMap<String, ai.antigem.data.agent.codex.CodexChatBackend>()
     /** DeepSeek Harness task chats → their own backend, like the Codex ones. */
     private val dshBackends = ConcurrentHashMap<String, ai.antigem.data.agent.dsh.DshChatBackend>()
+    /** Kiro task chats → their own backend, like the DeepSeek Harness ones. */
+    private val kiroBackends = ConcurrentHashMap<String, ai.antigem.data.agent.kiro.KiroChatBackend>()
     private val attachedAt = ConcurrentHashMap<String, Long>()
     private val progressSig = ConcurrentHashMap<String, String>()
     /** Approvals waiting in Antigravity chats that are not on screen (tasks and the Jarvis chat), from the hub. */
@@ -151,6 +153,11 @@ object JarvisTasks {
 
     fun dshBackendOf(id: String): ai.antigem.data.agent.dsh.DshChatBackend? = dshBackends[id]
 
+    fun kiroTaskBackends(): List<Pair<Task, ai.antigem.data.agent.kiro.KiroChatBackend>> =
+        _tasks.value.filter { it.agent == AgentKind.KIRO }.mapNotNull { t -> kiroBackends[t.id]?.let { t to it } }
+
+    fun kiroBackendOf(id: String): ai.antigem.data.agent.kiro.KiroChatBackend? = kiroBackends[id]
+
     // ------------------------------------------------------------------ starting and steering
 
     private fun newClaudeBackend() = ClaudeChatBackend(app, scope, ChatSessionStore(), vm.claudePrefs, ClaudeBridgeClient())
@@ -186,6 +193,24 @@ object JarvisTasks {
         val prompt = (if (hiddenNote.isNotBlank()) PromptExpansion.hidden(hiddenNote) else "") + PromptExpansion.expand(text)
         val id = when (agent) {
             AgentKind.LOCAL -> error("Jarvis can't run tasks in the on-device chat.")
+            AgentKind.KIRO -> {
+                val b = newKiroBackend()
+                if (b.state.value.isBlocking || b.state.value == ai.antigem.data.agent.kiro.KiroState.CHECKING) b.refreshStatus()
+                if (b.state.value.isBlocking) { b.stop(); error("Kiro is not available: ${b.state.value.label}.") }
+                val id = runCatching { b.createChatNow(projectPath, modelId) }.getOrElse { b.stop(); throw it }
+                b.sendMessage(prompt)
+                kiroBackends[id] = b
+                attachedAt[id] = System.currentTimeMillis()
+                scope.launch {
+                    delay(4000)
+                    runCatching { vm.kiroBackend.refreshSessions() }
+                    if (!title.isNullOrBlank()) {
+                        delay(4000)
+                        runCatching { b.renameConversation(id, title.trim().take(60)) }
+                    }
+                }
+                id
+            }
             AgentKind.DSH -> {
                 val b = newDshBackend()
                 if (b.state.value.isBlocking || b.state.value == ai.antigem.data.agent.dsh.DshState.CHECKING) b.refreshStatus()
@@ -324,6 +349,15 @@ object JarvisTasks {
         val outgoing = ai.antigem.data.context.GlobalContext.taskFollowUp(PromptExpansion.expand(text))
         when (t.agent) {
             AgentKind.LOCAL -> return "Jarvis can't run tasks in the on-device chat."
+            AgentKind.KIRO -> {
+                if (vm.currentConversation.value?.id == t.id) {
+                    vm.kiroBackend.sendMessage(outgoing)
+                } else {
+                    val b = ensureKiroBackend(t.id)
+                    if (b.currentConversation.value?.id != t.id) { b.selectConversation(t.id); delay(900) }
+                    b.sendMessage(outgoing)
+                }
+            }
             AgentKind.DSH -> {
                 if (vm.currentConversation.value?.id == t.id) {
                     vm.dshBackend.sendMessage(outgoing)
@@ -378,6 +412,7 @@ object JarvisTasks {
         when (t.agent) {
             AgentKind.LOCAL -> {}
             AgentKind.DSH -> (dshBackends[t.id] ?: vm.dshBackend).interrupt(t.id).onFailure { return "Could not stop: ${it.message}" }
+            AgentKind.KIRO -> (kiroBackends[t.id] ?: vm.kiroBackend).interrupt(t.id).onFailure { return "Could not stop: ${it.message}" }
             AgentKind.CLAUDE -> {
                 if (vm.currentConversation.value?.id == t.id) vm.claudeBackend.stopStreaming()
                 else ensureBackend(t.id).stopStreaming()
@@ -418,6 +453,7 @@ object JarvisTasks {
     suspend fun fullReply(t: Task): String {
         val msgs = when (t.agent) {
             AgentKind.LOCAL -> emptyList()
+            AgentKind.KIRO -> kiroBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.DSH -> dshBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.CLAUDE -> claudeBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.OPENCODE -> openCodeBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
@@ -497,6 +533,16 @@ object JarvisTasks {
         newDshBackend().also { it.selectConversation(id) }
     }
 
+    private fun newKiroBackend() = ai.antigem.data.agent.kiro.KiroChatBackend(
+        app, scope, ChatSessionStore(), vm.kiroPrefs, ai.antigem.data.agent.kiro.KiroBridgeClient(),
+        rememberChoices = false
+    ).also { it.start() }
+
+    private fun ensureKiroBackend(id: String): ai.antigem.data.agent.kiro.KiroChatBackend = kiroBackends.getOrPut(id) {
+        attachedAt[id] = System.currentTimeMillis()
+        newKiroBackend().also { it.selectConversation(id) }
+    }
+
     private fun ensureBackend(id: String): ClaudeChatBackend = claudeBackends.getOrPut(id) {
         attachedAt[id] = System.currentTimeMillis()
         newClaudeBackend().also { it.selectConversation(id) }
@@ -512,6 +558,7 @@ object JarvisTasks {
         openCodeBackends.remove(id)?.let { runCatching { it.stop() } }
         codexBackends.remove(id)?.let { runCatching { it.stop() } }
         dshBackends.remove(id)?.let { runCatching { it.stop() } }
+        kiroBackends.remove(id)?.let { runCatching { it.stop() } }
         attachedAt.remove(id)
         progressSig.remove(id)
         clearAgyPending(id)
@@ -519,6 +566,9 @@ object JarvisTasks {
 
     private fun isRunningNow(t: Task): Boolean = when (t.agent) {
         AgentKind.LOCAL -> false
+        AgentKind.KIRO -> kiroBackends[t.id]?.isCurrentChatActivelyRunning?.value == true ||
+            (vm.currentConversation.value?.id == t.id && vm.kiroBackend.isCurrentChatActivelyRunning.value) ||
+            vm.kiroBackend.conversations.value.any { it.id == t.id && it.isRunning }
         AgentKind.DSH -> dshBackends[t.id]?.isCurrentChatActivelyRunning?.value == true ||
             (vm.currentConversation.value?.id == t.id && vm.dshBackend.isCurrentChatActivelyRunning.value) ||
             vm.dshBackend.conversations.value.any { it.id == t.id && it.isRunning }
@@ -564,6 +614,15 @@ object JarvisTasks {
         val sig: String
         when (t.agent) {
             AgentKind.LOCAL -> { running = false; sig = "" }
+            AgentKind.KIRO -> {
+                val b = ensureKiroBackend(t.id)
+                running = b.isCurrentChatActivelyRunning.value
+                needsApproval = b.pendingApprovals.value.isNotEmpty()
+                error = b.conversationError.value
+                val msgs = b.messages.value
+                val last = msgs.lastOrNull()
+                sig = "${msgs.size}:${last?.content?.length}:${last?.toolCalls?.size}:${last?.toolCalls?.lastOrNull()?.status}"
+            }
             AgentKind.DSH -> {
                 val b = ensureDshBackend(t.id)
                 running = b.isCurrentChatActivelyRunning.value
@@ -666,6 +725,7 @@ object JarvisTasks {
                         openCodeBackends.remove(t.id)?.let { runCatching { it.stop() } }
                         codexBackends.remove(t.id)?.let { runCatching { it.stop() } }
                         dshBackends.remove(t.id)?.let { runCatching { it.stop() } }
+                        kiroBackends.remove(t.id)?.let { runCatching { it.stop() } }
                         attachedAt.remove(t.id)
                     }
                 }
