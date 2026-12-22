@@ -66,6 +66,15 @@ enum class KiroState(private val labelText: () -> String) {
     val isBlocking get() = this == NOT_INSTALLED || this == NOT_LOGGED_IN || this == DISABLED || this == OUTDATED || this == OFFLINE
 }
 
+/** `_meta` for session/new and session/load: YOLO asks the v3 engine for the allow-all policy preset. */
+private fun kiroSessionMeta(allowAll: Boolean): JsonObject? =
+    if (!allowAll) null
+    else buildJsonObject {
+        put("kiro", buildJsonObject {
+            put("policyPreset", JsonArray(listOf(JsonPrimitive("allow-all"))))
+        })
+    }
+
 /**
  * Kiro chat backend. The bridge runs one `kiro-cli acp` (Agent Client Protocol) for every Kiro chat; this class lists
  * the chats (read from disk by the bridge, so before Kiro starts), opens one by `session/load` (Kiro replays its whole
@@ -807,6 +816,7 @@ class KiroChatBackend(
                 put("sessionId", sessionId)
                 put("cwd", workspacePathFor(sessionId))
                 put("mcpServers", JsonArray(emptyList()))
+                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
         } catch (e: Throwable) {
             captureId = null
@@ -946,6 +956,7 @@ class KiroChatBackend(
             val r = client.rpc("session/new", buildJsonObject {
                 put("cwd", workspacePath(conv) ?: defaultWorkspacePath())
                 put("mcpServers", JsonArray(emptyList()))
+                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
             val res = r.getOrNull().obj()
             val sid = res.str("sessionId")
@@ -1163,6 +1174,7 @@ class KiroChatBackend(
             val r = client.rpc("session/new", buildJsonObject {
                 put("cwd", workspacePath(conv) ?: defaultWorkspacePath())
                 put("mcpServers", JsonArray(emptyList()))
+                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
             val res = r.getOrNull().obj()
             val sid = res.str("sessionId")

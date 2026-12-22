@@ -85,6 +85,7 @@ enum class KiroSettingsPage(private val titleText: () -> String, private val sub
 fun KiroSettingsGroup(backend: KiroChatBackend, cardBg: Color, onOpen: (KiroSettingsPage) -> Unit) {
     val state by backend.state.collectAsState()
     val status by backend.status.collectAsState()
+    val allowAll by backend.prefs.allowAll.collectAsState()
     var mcpServers by remember { mutableStateOf<List<ai.antigem.data.agent.kiro.KiroMcpServer>?>(null) }
     var skillCount by remember { mutableStateOf<Int?>(null) }
     var powerCount by remember { mutableStateOf<Int?>(null) }
@@ -125,7 +126,8 @@ fun KiroSettingsGroup(backend: KiroChatBackend, cardBg: Color, onOpen: (KiroSett
     }
     val skillsPowersValue = if (skillCount == null && powerCount == null) null
         else L.kiro.settings.powersSkillCount(skillCount ?: 0, powerCount ?: 0)
-    val permissionsValue = customPermissions?.let { if (it) L.kiro.settings.custom else L.kiro.settings.defaultPolicy }
+    val permissionsValue = if (allowAll) L.kiro.settings.yoloOn
+        else customPermissions?.let { if (it) L.kiro.settings.custom else L.kiro.settings.defaultPolicy }
     SettingsRowList(
         cardBg = cardBg,
         groups = listOf(

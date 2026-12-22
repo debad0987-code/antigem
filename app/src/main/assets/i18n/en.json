@@ -11895,7 +11895,14 @@
     "kiro.settings.defaultPolicy": "Ask first",
     "kiro.settings.skillsLoadFailed": "Could not load skills",
     "kiro.settings.emptyPermissions": "No custom rules. Kiro uses its defaults: reads are allowed and everything else asks.",
-    "kiro.settings.arguments": "Arguments"
+    "kiro.settings.arguments": "Arguments",
+    "kiro.settings.allowEverything": "Allow everything (YOLO)",
+    "kiro.settings.allowEverythingHint": "New chats run every tool without asking. Uses Kiro's allow-all policy preset; deny rules and Kiro's built-in safety checks still apply.",
+    "kiro.settings.allowEverythingOn": "YOLO on — new chats won't ask",
+    "kiro.settings.allowEverythingOff": "YOLO off — Kiro asks before tools run",
+    "kiro.settings.allowEverythingNewChats": "Applies to new chats. If a chat is already open, restart Kiro from the Kiro CLI page.",
+    "kiro.settings.permissionsSavedHint": "Saved. Restart Kiro from the Kiro CLI page so open chats reload permissions.",
+    "kiro.settings.yoloOn": "YOLO on"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

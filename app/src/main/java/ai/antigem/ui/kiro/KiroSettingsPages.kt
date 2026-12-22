@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -473,6 +474,7 @@ fun KiroSkillsPowersPage(backend: KiroChatBackend) {
 @Composable
 fun KiroPermissionsPage(backend: KiroChatBackend) {
     val scope = rememberCoroutineScope()
+    val allowAll by backend.prefs.allowAll.collectAsState()
     var text by remember { mutableStateOf<String?>(null) }
     var path by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -495,6 +497,31 @@ fun KiroPermissionsPage(backend: KiroChatBackend) {
     fun toast(msg: String, ok: Boolean) = AppToastHelper.showToast(msg, if (ok) ChatToastType.SUCCESS else ChatToastType.ERROR)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.KIRO_PAGE, L.kiro.settings.allowEverything, hint = L.kiro.settings.allowEverythingHint,
+            keywords = "yolo allow everything full control no ask auto approve preset allow-all", page = "PERMISSIONS"
+        )) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.kiro.settings.allowEverything, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    KiroMuted(L.kiro.settings.allowEverythingHint)
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = allowAll,
+                    onCheckedChange = { on ->
+                        backend.prefs.setAllowAll(on)
+                        toast(if (on) L.kiro.settings.allowEverythingOn else L.kiro.settings.allowEverythingOff, true)
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = KiroAccent)
+                )
+            }
+            if (allowAll) {
+                Spacer(Modifier.height(8.dp))
+                KiroMuted(L.kiro.settings.allowEverythingNewChats)
+            }
+        }
+
         ClaudeCard(Modifier.searchableSetting(
             SettingsSection.KIRO_PAGE, L.kiro.settings.commandsPermissions, hint = L.kiro.settings.commandsPermissionsSubtitle,
             keywords = "permissions commands allow deny ask rules yaml shell tools permission", page = "PERMISSIONS"
@@ -557,7 +584,8 @@ fun KiroPermissionsPage(backend: KiroChatBackend) {
                         }
                         if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = KiroAccent)
                     }
-                    KiroMuted(L.kiro.settings.emptyPermissions, Modifier.padding(top = 8.dp))
+                    if (text.isNullOrBlank()) KiroMuted(L.kiro.settings.emptyPermissions, Modifier.padding(top = 8.dp))
+                    else KiroMuted(L.kiro.settings.permissionsSavedHint, Modifier.padding(top = 8.dp))
                 }
             }
         }

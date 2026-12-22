@@ -17,8 +17,18 @@ class KiroPreferences(context: Context) {
         _model.value = id
     }
 
+    /** YOLO: new chats request Kiro's allow-all policy preset (no permission prompts). */
+    private val _allowAll = MutableStateFlow(prefs.getBoolean(KEY_ALLOW_ALL, false))
+    val allowAll: StateFlow<Boolean> = _allowAll.asStateFlow()
+
+    fun setAllowAll(on: Boolean) {
+        prefs.edit().putBoolean(KEY_ALLOW_ALL, on).apply()
+        _allowAll.value = on
+    }
+
     companion object {
         private const val KEY_MODEL = "model"
+        private const val KEY_ALLOW_ALL = "allow_all"
         const val DEFAULT_MODEL = "auto"
     }
 }
