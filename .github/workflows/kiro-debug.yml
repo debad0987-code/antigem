@@ -33,7 +33,10 @@ jobs:
       - name: Build debug APK (AntiGem Kiro)
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -PappName="AntiGem Kiro" -PappId=ai.kiro.id --stacktrace
+          ./gradlew :app:assembleDebug -PappName="AntiGem Kiro" -PappId=ai.kiro.id \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:+UseG1GC -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs="-Xmx6g -XX:+UseG1GC" \
+            --max-workers=1 --stacktrace
 
       - name: Collect APK
         run: |
