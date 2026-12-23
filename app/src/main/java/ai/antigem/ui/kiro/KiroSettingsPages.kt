@@ -499,7 +499,7 @@ fun KiroPermissionsPage(backend: KiroChatBackend) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ClaudeCard(Modifier.searchableSetting(
             SettingsSection.KIRO_PAGE, L.kiro.settings.allowEverything, hint = L.kiro.settings.allowEverythingHint,
-            keywords = "yolo allow everything full control no ask auto approve preset allow-all", page = "PERMISSIONS"
+            keywords = "yolo allow everything full control no ask auto approve trust-all-tools", page = "PERMISSIONS"
         )) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -510,7 +510,7 @@ fun KiroPermissionsPage(backend: KiroChatBackend) {
                 Switch(
                     checked = allowAll,
                     onCheckedChange = { on ->
-                        backend.prefs.setAllowAll(on)
+                        backend.setAllowAll(on)
                         toast(if (on) L.kiro.settings.allowEverythingOn else L.kiro.settings.allowEverythingOff, true)
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = KiroAccent)
@@ -584,8 +584,12 @@ fun KiroPermissionsPage(backend: KiroChatBackend) {
                         }
                         if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = KiroAccent)
                     }
-                    if (text.isNullOrBlank()) KiroMuted(L.kiro.settings.emptyPermissions, Modifier.padding(top = 8.dp))
-                    else KiroMuted(L.kiro.settings.permissionsSavedHint, Modifier.padding(top = 8.dp))
+                    if (text.isNullOrBlank()) {
+                        KiroMuted(
+                            if (allowAll) L.kiro.settings.emptyPermissionsYolo else L.kiro.settings.emptyPermissions,
+                            Modifier.padding(top = 8.dp)
+                        )
+                    } else KiroMuted(L.kiro.settings.permissionsSavedHint, Modifier.padding(top = 8.dp))
                 }
             }
         }

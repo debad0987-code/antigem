@@ -26,6 +26,7 @@ var upgrader = websocket.Upgrader{
 //
 //	GET  /api/kiro/status                  installed? version, binary, login, kiro-cli running, recent log lines
 //	POST /api/kiro/start | /restart | /stop   control the kiro-cli acp process
+//	POST /api/kiro/trust-all {"enabled"}  YOLO: start kiro-cli with --trust-all-tools (restarts it when changed)
 //	POST /api/kiro/rpc {"method","params","timeout_ms"?}   one ACP request → {"success","result"|"error"}
 //	GET  /api/kiro/requests                server→client requests waiting for an answer (approvals)
 //	POST /api/kiro/requests/{key}/reply {"result"} | {"error":{"code","message"}}
@@ -68,6 +69,16 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/stop" && r.Method == http.MethodPost:
 		m.Stop()
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	case path == "/trust-all" && r.Method == http.MethodPost:
+		var body struct {
+			Enabled bool `json:"enabled"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"success": false, "error": `expected {"enabled": true|false}`})
+			return
+		}
+		m.SetTrustAll(body.Enabled)
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "enabled": body.Enabled})
 	case path == "/sessions" && r.Method == http.MethodGet:
 		list := m.ListSessions()
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "sessions": list})

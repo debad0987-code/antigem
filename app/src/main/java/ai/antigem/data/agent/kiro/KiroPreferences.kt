@@ -17,7 +17,7 @@ class KiroPreferences(context: Context) {
         _model.value = id
     }
 
-    /** YOLO: new chats request Kiro's allow-all policy preset (no permission prompts). */
+    /** YOLO: kiro-cli runs with --trust-all-tools and the app allows any permission request (no prompts). */
     private val _allowAll = MutableStateFlow(prefs.getBoolean(KEY_ALLOW_ALL, false))
     val allowAll: StateFlow<Boolean> = _allowAll.asStateFlow()
 

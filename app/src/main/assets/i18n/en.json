@@ -11897,12 +11897,13 @@
     "kiro.settings.emptyPermissions": "No custom rules. Kiro uses its defaults: reads are allowed and everything else asks.",
     "kiro.settings.arguments": "Arguments",
     "kiro.settings.allowEverything": "Allow everything (YOLO)",
-    "kiro.settings.allowEverythingHint": "New chats run every tool without asking. Uses Kiro's allow-all policy preset; deny rules and Kiro's built-in safety checks still apply.",
-    "kiro.settings.allowEverythingOn": "YOLO on — new chats won't ask",
+    "kiro.settings.allowEverythingHint": "Kiro runs every tool and command without asking: YOLO starts Kiro CLI with --trust-all-tools. Switching restarts Kiro, so an open reply stops. Kiro's built-in safety denials still apply.",
+    "kiro.settings.allowEverythingOn": "YOLO on — Kiro restarts with every tool allowed",
     "kiro.settings.allowEverythingOff": "YOLO off — Kiro asks before tools run",
-    "kiro.settings.allowEverythingNewChats": "Applies to new chats. If a chat is already open, restart Kiro from the Kiro CLI page.",
+    "kiro.settings.allowEverythingNewChats": "Kiro restarts automatically in YOLO mode and pending approval cards are allowed. New replies run without permission prompts.",
     "kiro.settings.permissionsSavedHint": "Saved. Restart Kiro from the Kiro CLI page so open chats reload permissions.",
-    "kiro.settings.yoloOn": "YOLO on"
+    "kiro.settings.yoloOn": "YOLO on",
+    "kiro.settings.emptyPermissionsYolo": "YOLO is on: Kiro runs tools without asking. Rules here are optional."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

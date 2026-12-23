@@ -44,7 +44,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -65,15 +64,6 @@ enum class KiroState(private val labelText: () -> String) {
     /** Sending a message cannot work in this state. */
     val isBlocking get() = this == NOT_INSTALLED || this == NOT_LOGGED_IN || this == DISABLED || this == OUTDATED || this == OFFLINE
 }
-
-/** `_meta` for session/new and session/load: YOLO asks the v3 engine for the allow-all policy preset. */
-private fun kiroSessionMeta(allowAll: Boolean): JsonObject? =
-    if (!allowAll) null
-    else buildJsonObject {
-        put("kiro", buildJsonObject {
-            put("policyPreset", JsonArray(listOf(JsonPrimitive("allow-all"))))
-        })
-    }
 
 /**
  * Kiro chat backend. The bridge runs one `kiro-cli acp` (Agent Client Protocol) for every Kiro chat; this class lists
@@ -183,6 +173,10 @@ class KiroChatBackend(
     private val localConversations = LinkedHashMap<String, Conversation>()
     private var lastServerCache: List<Conversation> = emptyList()
     private val pendingAll = LinkedHashMap<String, KiroPending>()
+    /** Prompt clientId in flight for each chat (a late answer of an old prompt must not end a newer turn). */
+    private val activePrompts = HashMap<String, String>()
+    /** Chats the user stopped locally: the bridge may still report their prompt as running until Kiro answers. */
+    private val stoppedLocally = HashSet<String>()
     private val sessionModels = HashMap<String, String>()
     private val queues = HashMap<String, MutableList<Queued>>()
     private var captureId: String? = null
@@ -216,6 +210,7 @@ class KiroChatBackend(
     fun start() {
         if (loopJob?.isActive == true) return
         loopJob = backendScope.launch {
+            client.setTrustAll(prefs.allowAll.value)
             refreshStatus()
             while (isActive) {
                 refreshSessions()
@@ -277,6 +272,8 @@ class KiroChatBackend(
             customTitles.clear()
             archivedLocal.clear()
             pendingAll.clear()
+            activePrompts.clear()
+            stoppedLocally.clear()
             queues.clear()
             sessionModels.clear()
             captureId = null
@@ -312,6 +309,7 @@ class KiroChatBackend(
 
     override fun onAppForegrounded() {
         backendScope.launch {
+            client.setTrustAll(prefs.allowAll.value)
             if (_state.value != KiroState.READY) refreshStatus()
             refreshSessions()
             refreshLoginJob()
@@ -490,6 +488,7 @@ class KiroChatBackend(
             withContext(worker) {
                 loadedSessions.clear()
                 running.clear()
+                activePrompts.clear()
                 transcript.settleAll()
                 serverStarting = false
                 emitNow()
@@ -506,6 +505,7 @@ class KiroChatBackend(
             withContext(worker) {
                 loadedSessions.clear()
                 running.clear()
+                activePrompts.clear()
                 transcript.settleAll()
                 serverStarting = false
                 emitNow()
@@ -670,7 +670,7 @@ class KiroChatBackend(
         withContext(worker) {
             for (s in list) {
                 known.add(s.id)
-                if (s.running) running.add(s.id)
+                if (s.running && s.id !in stoppedLocally) running.add(s.id)
                 else if (s.id != attachedId || !transcript.isTurnActive) running.remove(s.id)
                 if (s.model.isNotBlank() && s.id !in sessionModels) sessionModels[s.id] = s.model
             }
@@ -816,7 +816,6 @@ class KiroChatBackend(
                 put("sessionId", sessionId)
                 put("cwd", workspacePathFor(sessionId))
                 put("mcpServers", JsonArray(emptyList()))
-                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
         } catch (e: Throwable) {
             captureId = null
@@ -956,7 +955,6 @@ class KiroChatBackend(
             val r = client.rpc("session/new", buildJsonObject {
                 put("cwd", workspacePath(conv) ?: defaultWorkspacePath())
                 put("mcpServers", JsonArray(emptyList()))
-                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
             val res = r.getOrNull().obj()
             val sid = res.str("sessionId")
@@ -975,6 +973,14 @@ class KiroChatBackend(
             emitNow()
         }
         applyChatModel(id)
+        // Stop pressed while a new chat was still being created: its turn is already over
+        if (t === transcript && !t.isTurnActive) {
+            running.remove(id)
+            emitNow()
+            return
+        }
+        stoppedLocally.remove(id)
+        activePrompts[id] = clientId
 
         val blocks = mutableListOf<JsonObject>()
         val notes = mutableListOf<String>()
@@ -1015,24 +1021,31 @@ class KiroChatBackend(
         if (coldStart) serverStarting = false
         val error = r.exceptionOrNull()
         val stopReason = r.getOrNull().obj().str("stopReason")
-        if (r.isFailure) {
+        // the user may have pressed Stop (or sent a new prompt) while this prompt was waiting: only the prompt that
+        // is still the chat's current one updates the chat state
+        val currentPrompt = activePrompts[id] == clientId
+        if (currentPrompt) {
+            activePrompts.remove(id)
             running.remove(id)
-            if ((error as? KiroRpcException)?.unavailable == true) refreshStatus()
-            failTurn(t, id, clientId, L.agent.kiroChatBackend.kiroDidNotTakeTheMessage, error)
+        }
+        if (r.isFailure) {
+            if (currentPrompt) {
+                if ((error as? KiroRpcException)?.unavailable == true) refreshStatus()
+                failTurn(t, id, clientId, L.agent.kiroChatBackend.kiroDidNotTakeTheMessage, error)
+            }
             return
         }
-        running.remove(id)
         val cancelled = stopReason == "cancelled"
         val failed = stopReason == "max_tokens" || stopReason == "refusal"
-        t.finishTurn(stopReason)
+        val endedHere = t.finishTurn(stopReason, clientId)
         if (t === transcript && attachedId == id) emitNow()
-        if (store.currentConversation.value?.id == id || id == attachedId) {
+        if (currentPrompt && endedHere && (store.currentConversation.value?.id == id || id == attachedId)) {
             store.onTurnEnded(kind, id, failed, cancelled)
             if (store.currentConversation.value?.id == id) onTurnFinished()
         }
         publishConversations()
         scheduleRefresh()
-        if (attachedId == id) backendScope.launch(worker) { drainQueue(id) }
+        if (attachedId == id && currentPrompt) backendScope.launch(worker) { drainQueue(id) }
     }
 
     private fun looksLikeUnknownSession(e: Throwable): Boolean {
@@ -1074,7 +1087,26 @@ class KiroChatBackend(
                 pendingAll.remove(p.key)
                 client.reply(p.key, cancelledReply())
             }
-            if (waiting.isNotEmpty()) emitNow()
+            // End the turn on screen at once: Kiro's prompt answer can take a while (or never come), and Stop must
+            // always clear the spinner and free the chat.
+            val hadPrompt = activePrompts.remove(id) != null || id in running
+            running.remove(id)
+            val hadTurn = transcript.sessionId == id && transcript.isTurnActive
+            if (hadTurn) {
+                transcript.finishTurn("cancelled")
+                stoppedLocally.add(id)
+            } else if (hadPrompt) {
+                stoppedLocally.add(id)
+            }
+            if (hadTurn || hadPrompt || waiting.isNotEmpty()) {
+                emitNow()
+                if (hadTurn || hadPrompt) {
+                    store.onTurnEnded(kind, id, false, true)
+                    if (store.currentConversation.value?.id == id) onTurnFinished()
+                    publishConversations()
+                    scheduleRefresh()
+                }
+            }
             interrupt(id).onFailure { _toasts.tryEmit(L.agent.kiroChatBackend.couldNotStopMessage(it.message)) }
         }
     }
@@ -1174,7 +1206,6 @@ class KiroChatBackend(
             val r = client.rpc("session/new", buildJsonObject {
                 put("cwd", workspacePath(conv) ?: defaultWorkspacePath())
                 put("mcpServers", JsonArray(emptyList()))
-                kiroSessionMeta(prefs.allowAll.value)?.let { put("_meta", it) }
             }, timeoutMs = LOAD_TIMEOUT_MS)
             val res = r.getOrNull().obj()
             val sid = res.str("sessionId")
@@ -1207,6 +1238,32 @@ class KiroChatBackend(
     }
 
     // ------------------------------------------------------------------ approvals
+
+    /**
+     * YOLO: remembers the switch, tells the bridge to start Kiro CLI with `--trust-all-tools` (a running Kiro stops
+     * and starts again with it) and allows anything that was already waiting.
+     */
+    fun setAllowAll(on: Boolean) {
+        prefs.setAllowAll(on)
+        backendScope.launch {
+            client.setTrustAll(on).onFailure { Log.w(TAG, "trust-all sync failed: ${it.message}") }
+            if (on) withContext(worker) { approveAllPendingForYolo() }
+        }
+    }
+
+    /** YOLO: allows a waiting permission request at once instead of showing an approval card. */
+    private suspend fun autoApproveYolo(p: KiroPending) {
+        if (!prefs.allowAll.value) return
+        pendingAll.remove(p.key)
+        emitNow()
+        client.reply(p.key, permissionReply(p, "allow_always"))
+            .onFailure { Log.w(TAG, "YOLO auto-approve failed: ${it.message}") }
+    }
+
+    private suspend fun approveAllPendingForYolo() {
+        if (!prefs.allowAll.value) return
+        for (p in pendingAll.values.toList()) autoApproveYolo(p)
+    }
 
     /** Allows the action Kiro asks for (once). */
     fun approve(key: String) {
@@ -1363,6 +1420,9 @@ class KiroChatBackend(
                         seq = r.long("seq") ?: 0L, received = r.str("received").orEmpty()
                     )
                 }
+                if (prefs.allowAll.value && pendingAll.isNotEmpty()) {
+                    for (p in pendingAll.values.toList()) autoApproveYolo(p)
+                }
                 val gen = st.long("generation")
                 if (gen != null && gen != processGen) {
                     processGen = gen
@@ -1385,6 +1445,8 @@ class KiroChatBackend(
                     }
                     "exited" -> {
                         running.clear()
+                        activePrompts.clear()
+                        stoppedLocally.clear()
                         transcript.settleAll()
                         serverStarting = false
                         f.str("error")?.takeIf { it.isNotBlank() }?.let {
@@ -1411,12 +1473,13 @@ class KiroChatBackend(
                 val params = d.o("params") ?: JsonObject(emptyMap())
                 val key = f.str("key")
                 if (d.containsKey("id") && key != null) {
-                    pendingAll[key] = KiroPending(
+                    val p = KiroPending(
                         key = key, method = method, params = params,
                         session_id = params.str("sessionId").orEmpty(),
                         seq = seq, received = ""
                     )
-                    emitNow()
+                    pendingAll[key] = p
+                    if (prefs.allowAll.value) autoApproveYolo(p) else emitNow()
                 } else {
                     handleNotification(method, params)
                 }

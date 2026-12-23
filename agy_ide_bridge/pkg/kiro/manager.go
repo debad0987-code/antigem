@@ -1,6 +1,7 @@
 // Package kiro runs Kiro CLI (https://kiro.dev/cli, `kiro-cli acp`) for the app.
 //
-// One `kiro-cli acp --agent-engine=v2` process serves every Kiro chat (session). It speaks the Agent Client Protocol
+// One `kiro-cli acp --agent-engine=v2` process serves every Kiro chat (session), started with `--trust-all-tools`
+// when YOLO is on. It speaks the Agent Client Protocol
 // (JSON-RPC 2.0 on stdin/stdout) and never opens a port, so nothing but the bridge can talk to it:
 //
 //   - the app calls protocol methods through POST /api/kiro/rpc (session/new, session/load, session/prompt,
@@ -138,6 +139,7 @@ type Manager struct {
 	startErr error
 	initInfo json.RawMessage
 	logs     []string
+	trustAll bool // YOLO: start kiro-cli acp with --trust-all-tools (v2 engine)
 
 	// event buffer + subscribers (evMu)
 	evMu       sync.Mutex
@@ -177,15 +179,53 @@ func NewManager(homeDir, workspaceDir, binPath string) *Manager {
 	if binPath == "~" || strings.HasPrefix(binPath, "~/") {
 		binPath = filepath.Join(homeDir, strings.TrimPrefix(binPath, "~"))
 	}
+	trustAll := false
+	if b, err := os.ReadFile(filepath.Join(homeDir, ".kiro", "settings", "antigem-trust-all")); err == nil {
+		trustAll = strings.TrimSpace(string(b)) == "1"
+	}
 	return &Manager{
 		HomeDir:      homeDir,
 		WorkspaceDir: workspaceDir,
 		BinPath:      binPath,
+		trustAll:     trustAll,
 		subs:         make(map[*subscriber]struct{}),
 		pending:      make(map[string]*PendingRequest),
 		pendingIDs:   make(map[string]string),
 		running:      make(map[string]bool),
 		sess:         make(map[string]*sessionState),
+	}
+}
+
+// TrustAll reports whether kiro-cli starts with --trust-all-tools (the app's YOLO mode).
+func (m *Manager) TrustAll() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.trustAll
+}
+
+// SetTrustAll turns YOLO on or off and remembers it across bridge restarts. A running kiro-cli is stopped, because the
+// v2 engine only takes --trust-all-tools on the command line: the next start (the app starts it again on use) has it.
+func (m *Manager) SetTrustAll(on bool) {
+	m.mu.Lock()
+	if m.trustAll == on {
+		m.mu.Unlock()
+		return
+	}
+	m.trustAll = on
+	p := m.proc
+	m.mu.Unlock()
+	dir := filepath.Join(m.HomeDir, ".kiro", "settings")
+	_ = os.MkdirAll(dir, 0o700)
+	val := "0\n"
+	if on {
+		val = "1\n"
+	}
+	tmp := filepath.Join(dir, "antigem-trust-all.tmp")
+	if os.WriteFile(tmp, []byte(val), 0o600) == nil {
+		_ = os.Rename(tmp, filepath.Join(dir, "antigem-trust-all"))
+	}
+	if p != nil {
+		m.stopProcess(p)
 	}
 }
 
@@ -394,7 +434,11 @@ func (m *Manager) start() (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := m.command(context.Background(), bin, "acp", "--agent-engine=v2")
+	args := []string{"acp", "--agent-engine=v2"}
+	if m.TrustAll() {
+		args = append(args, "--trust-all-tools")
+	}
+	cmd := m.command(context.Background(), bin, args...)
 	dir := m.WorkspaceDir
 	if fi, err := os.Stat(dir); dir == "" || err != nil || !fi.IsDir() {
 		dir = m.HomeDir

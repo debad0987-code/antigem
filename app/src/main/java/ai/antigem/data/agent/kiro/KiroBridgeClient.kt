@@ -334,6 +334,12 @@ class KiroBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.i
 
     suspend fun stopProcess(): Result<Unit> = runCatching { checked(execute(post("/stop")), "Kiro did not stop"); Unit }
 
+    /** YOLO: the bridge starts kiro-cli acp with `--trust-all-tools` (it restarts a running process when changed). */
+    suspend fun setTrustAll(enabled: Boolean): Result<Unit> = runCatching {
+        checked(execute(post("/trust-all", buildJsonObject { put("enabled", enabled) })), "Could not change YOLO")
+        Unit
+    }
+
     suspend fun auth(): Result<KiroAuth> = runCatching {
         withContext(Dispatchers.Default) { KiroJson.decodeFromString<KiroAuth>(execute(get("/auth"))) }
     }

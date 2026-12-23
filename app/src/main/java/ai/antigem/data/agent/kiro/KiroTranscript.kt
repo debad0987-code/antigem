@@ -113,32 +113,46 @@ class KiroTranscript(var sessionId: String = "") {
         }
     }
 
-    /** Kiro's `session/prompt` answered with [stopReason]. */
-    fun finishTurn(stopReason: String?) {
-        activeTurn?.let {
-            it.ended = true
-            it.stopReason = stopReason
-            it.aborted = stopReason == "cancelled"
+    /**
+     * Kiro's `session/prompt` answered with [stopReason]. [clientId] picks the turn of that prompt, so a late answer
+     * of an older prompt can never end a newer turn; without it the active turn ends. True when it ended the turn
+     * that was still active.
+     */
+    fun finishTurn(stopReason: String?, clientId: String? = null): Boolean {
+        val target: Turn? = if (clientId != null) turns.firstOrNull { it.localClientId == clientId }
+            else (activeTurn ?: return false)
+        if (target == null) {
+            if (activeTurn?.localClientId == clientId) {
+                activeTurn = null
+                activeTurnKey = null
+            }
+            return false
         }
-        activeTurn = null
-        activeTurnKey = null
+        val wasActive = target === activeTurn
+        if (!target.ended) {
+            target.ended = true
+            target.stopReason = stopReason
+            target.aborted = stopReason == "cancelled"
+        }
+        if (wasActive) {
+            activeTurn = null
+            activeTurnKey = null
+        }
+        return wasActive
     }
 
     /** Kiro failed the running turn (or it could not start): the turn ends and an error card is added. */
     fun failTurn(clientId: String?, title: String, message: String) {
-        activeTurn?.let {
-            it.ended = true
-            it.failed = true
-            it.stopReason = "error"
+        val target = if (!clientId.isNullOrBlank()) turns.firstOrNull { it.localClientId == clientId }
+            else activeTurn
+        if (target != null) {
+            target.ended = true
+            target.failed = true
+            target.stopReason = "error"
         }
-        activeTurn = null
-        activeTurnKey = null
-        if (!clientId.isNullOrBlank()) {
-            turns.firstOrNull { it.localClientId == clientId && !it.ended }?.let {
-                it.ended = true
-                it.failed = true
-                it.stopReason = "error"
-            }
+        if (target === activeTurn || (!clientId.isNullOrBlank() && activeTurn?.localClientId == clientId)) {
+            activeTurn = null
+            activeTurnKey = null
         }
         addError(title, message)
     }
@@ -193,15 +207,12 @@ class KiroTranscript(var sessionId: String = "") {
                     }
                     true
                 } else {
-                    // live, Kiro does not echo the prompt (the app already shows it); one from elsewhere starts a turn
-                    if (activeTurn == null) {
-                        val n = turns.size
-                        val t = Turn(id = "u_live_$n", assistantId = "a_live_$n", userText = text, userAt = now)
-                        turns.add(t)
-                        activeTurn = t
-                        activeTurnKey = t.assistantId
-                        true
-                    } else false
+                    // Live Kiro does not echo our prompt (the app already shows it). A late echo arriving after the
+                    // prompt answer is dropped: opening a turn here would leave it active with no prompt to end it.
+                    if (activeTurn != null || turns.isNotEmpty()) return false
+                    val n = turns.size
+                    turns.add(Turn(id = "u_live_$n", assistantId = "a_live_$n", userText = text, userAt = now))
+                    true
                 }
             }
             "agent_message_chunk" -> {
@@ -269,11 +280,12 @@ class KiroTranscript(var sessionId: String = "") {
     private fun targetTurn(replay: Boolean, now: Long): Turn {
         if (replay) return turns.lastOrNull() ?: Turn(id = "u_r", assistantId = "a_r", userText = "", userAt = now).also { turns.add(it) }
         activeTurn?.let { return it }
-        // live updates after the prompt call returned (or a turn started elsewhere): keep them at the end
-        val t = turns.lastOrNull()?.takeIf { !it.ended && it.localClientId != null }
-            ?: Turn(id = "u_live", assistantId = "a_live", userText = "", userAt = now).also { turns.add(it) }
-        activeTurn = t
-        activeTurnKey = t.assistantId
+        // Kiro's prompt answer travels over HTTP while updates come over the event stream, so the last chunks can
+        // arrive after the turn was finished. They still belong to the turn that just ended: add them there and do
+        // NOT open a new active turn (no prompt is in flight to ever end it: the chat would spin forever).
+        turns.lastOrNull()?.let { return it }
+        val t = Turn(id = "u_live", assistantId = "a_live", userText = "", userAt = now)
+        turns.add(t)
         return t
     }
 
